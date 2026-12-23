@@ -1,6 +1,72 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoReel AI</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><b>AutoReel AI</b><span id="who"></span></header><main>
-<section id="auth" class="card"><h1>Create Instagram Reels with AI</h1><p>Generate, approve, schedule and publish through an official integration.</p><div class="grid"><form id="register"><h2>Register</h2><input name="name" placeholder="Name" required><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Register</button></form><form id="login"><h2>Login</h2><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Login</button></form></div></section>
-<section id="app" hidden><div class="grid"><form id="brand" class="card"><h2>Brand profile</h2><input name="brand_name" placeholder="Brand name" value="IBaseIT Careers" required><input name="primary_genre" value="AI + Career" required><input name="target_audience" value="Indian IT professionals" required><input name="country" value="India" required><input name="language" value="English" required><input name="tone" value="Professional" required><input name="objective" value="Grow followers" required><select name="preferred_duration"><option value="30">30 seconds</option></select><textarea name="topics_include" placeholder="Topics to include"></textarea><textarea name="topics_exclude" placeholder="Topics to exclude"></textarea><button>Save profile</button></form><div class="card"><h2>Generator</h2><p>The runnable MVP uses a safe mock provider and renders a real MP4 through FFmpeg.</p><button id="generate">Generate Reel</button><button class="secondary" id="logout">Logout</button><div id="status"></div></div></div><h2>Your Reels</h2><div id="reels" class="reels"></div></section>
-</main><script src="/static/app.js"></script></body></html>
-
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoReel AI — Instagram Reels, generated</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="logo"><span class="logo-mark">🎬</span> AutoReel&nbsp;<span class="grad">AI</span></div>
+  <span id="who" class="who"></span>
+</header>
+<main>
+  <section id="auth" class="hero card" hidden>
+    <h1>Create <span class="grad">Instagram Reels</span> with AI</h1>
+    <p class="sub">Generate, approve, schedule and publish — through an official integration.</p>
+    <div class="grid">
+      <form id="register" class="card">
+        <h2>🚀 Get started</h2>
+        <input name="name" placeholder="Your name" required>
+        <input name="email" type="email" placeholder="Email" required>
+        <input name="password" type="password" placeholder="Password" required>
+        <button>Create my account</button>
+      </form>
+      <form id="login" class="card">
+        <h2>👋 Welcome back</h2>
+        <input name="email" type="email" placeholder="Email" required>
+        <input name="password" type="password" placeholder="Password" required>
+        <button class="ghost">Login</button>
+      </form>
+    </div>
+  </section>
+  <section id="app" hidden>
+    <div class="grid">
+      <form id="brand" class="card">
+        <h2>🎯 Brand profile</h2>
+        <input name="brand_name" placeholder="Brand name" value="IBaseIT Careers" required>
+        <input name="primary_genre" value="AI + Career" placeholder="Genre" required>
+        <input name="target_audience" value="Indian IT professionals" placeholder="Target audience" required>
+        <div class="row2">
+          <input name="country" value="India" placeholder="Country" required>
+          <input name="language" value="English" placeholder="Language" required>
+        </div>
+        <div class="row2">
+          <input name="tone" value="Professional" placeholder="Tone" required>
+          <input name="objective" value="Grow followers" placeholder="Objective" required>
+        </div>
+        <select name="preferred_duration">
+          <option value="30">30 seconds</option>
+        </select>
+        <textarea name="topics_include" rows="2" placeholder="Topics to include (one per line)"></textarea>
+        <textarea name="topics_exclude" rows="2" placeholder="Topics to exclude"></textarea>
+        <button>Save profile</button>
+      </form>
+      <div class="card">
+        <h2>✨ Generator</h2>
+        <p class="muted">Turns your brand profile into a 30-second vertical Reel — scripted by AI, rendered as a real MP4.</p>
+        <button id="generate">⚡ Generate Reel</button>
+        <button class="ghost" id="logout" type="button">Logout</button>
+        <div id="status"></div>
+      </div>
+    </div>
+    <h2 class="section-title">🎬 Your Reels</h2>
+    <div id="reels" class="reels"></div>
+  </section>
+</main>
+<footer>AutoReel AI · generated content · rendered with FFmpeg</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
