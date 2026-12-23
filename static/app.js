@@ -40,6 +40,20 @@ const genres = () => {
 };
 
 /* ============ auth boot ============ */
+async function loadAiStatus() {
+  try {
+    const s = await api('/api/ai-status');
+    const tag = $('#aiTag');
+    if (!tag) return;
+    if (s.provider === 'mock') {
+      tag.textContent = '· 🤖 mock AI (set GEMINI_API_KEY in .env for real AI)';
+      tag.title = 'Mock provider is active — every video uses built-in templates. Add GEMINI_API_KEY or CUSTOM_AI settings in .env and restart for real AI.';
+    } else {
+      tag.textContent = `· ✨ AI: ${s.provider}`;
+      tag.title = 'Real AI provider is active';
+    }
+  } catch (e) { /* non-critical */ }
+}
 async function boot() {
   try {
     const u = await api('/api/me');
@@ -50,6 +64,7 @@ async function boot() {
   } catch (e) {
     $('#auth').hidden = false; $('#app').hidden = true; $('#logout').hidden = true;
   }
+  loadAiStatus();
 }
 function formHandler(id, url) {
   $(id).onsubmit = async e => {

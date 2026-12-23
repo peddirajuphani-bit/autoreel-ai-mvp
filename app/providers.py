@@ -47,26 +47,81 @@ def normalize_plan(data, target_duration):
 
 class MockContentProvider(ContentProvider):
     def generate(self, p, genre=None, user_prompt=None):
+        import hashlib
         brief = (user_prompt or "").strip()
         topic = brief or f"5 practical AI skills for {p.target_audience}"
-        hook = "Your next career advantage may not be another certificate."
-        scenes = [
-          ("Here's the idea", f"{topic[:120]} — let's break it down fast.", 4),
-          ("Why it matters", f"Most people in {p.target_audience} overlook this completely.", 4),
-          ("Start simple", f"Begin with the basics of {topic[:80]}. Keep it repeatable.", 4),
-          ("Make it a habit", f"Turn it into a small daily action. Consistency beats intensity.", 5),
-          ("Measure the result", f"Track one number for a week and see what improves.", 5),
-          ("Avoid this mistake", f"Don't overcomplicate it. One step at a time wins.", 4),
-          ("Save this", f"Save this Reel and try one tip today.", 4),
+        seed = int(hashlib.md5(f"{topic}|{genre}".encode()).hexdigest(), 16)
+        short = topic if len(topic) <= 60 else topic[:57] + "..."
+        hooks = [
+            f"Stop scrolling — {short.lower()} is simpler than you think.",
+            f"Nobody explains {short.lower()} like this.",
+            f"You're 30 seconds away from understanding {short.lower()}.",
+            f"The honest truth about {short.lower()} in 30 seconds.",
         ]
+        hook = hooks[seed % len(hooks)]
+        scene_sets = [
+          [
+            ("The idea", f"Let's break down '{short}' into one simple step you can do today.", 4),
+            ("Why it matters", f"Most {p.target_audience} skip this — and it costs them time.", 4),
+            ("Step 1: Start small", f"Pick the easiest part of '{short[:40]}' and do it once.", 4),
+            ("Step 2: Repeat it", f"Make it a tiny daily habit. Consistency beats intensity every time.", 5),
+            ("Step 3: Measure", f"Track one number for a week and watch what changes.", 5),
+            ("Avoid this", f"Don't overcomplicate '{short[:30]}'. One step at a time wins.", 4),
+            ("Save this", f"Save this Reel and try step 1 today.", 4),
+          ],
+          [
+            ("Quick start", f"Everything you need to know about '{short[:40]}' in 30 seconds.", 4),
+            ("The problem", f"Most guides on this are too long. Here's the short version.", 4),
+            ("Key insight", f"'{short[:40]}' works best when you focus on one audience: {p.target_audience}.", 4),
+            ("Do this now", f"Write down one action you'll take from '{short[:30]}' today.", 5),
+            ("Pro tip", f"Batch it: do it once a week, not every day. Same result, less effort.", 5),
+            ("Common mistake", f"Trying to perfect it before starting. Ship it, then improve.", 4),
+            ("Your turn", f"Comment your biggest takeaway and save this for later.", 4),
+          ],
+          [
+            ("Quick story", f"A {p.target_audience} asked me about '{short[:40]}'. Here's what I told them.", 4),
+            ("Truth 1", f"You don't need expensive tools to start with '{short[:30]}'.", 4),
+            ("Truth 2", f"You need a clear plan and 15 minutes a day. That's it.", 4),
+            ("The playbook", f"Learn one thing, apply it the same day, note the result.", 5),
+            ("The payoff", f"In 30 days, '{short[:30]}' stops feeling hard and starts feeling normal.", 5),
+            ("Watch out", f"Skipping the 'apply same day' part is why most people stall.", 4),
+            ("Takeaway", f"Follow for more on '{short[:30]}' and save this Reel.", 4),
+          ],
+        ]
+        scenes = scene_sets[seed % len(scene_sets)]
+        titles = [
+          short,
+          f"How to: {short}",
+          f"{short} (in 30 seconds)",
+          f"The simple guide to {short}",
+        ]
+        captions = [
+          f"Everything about '{short[:50]}' — broken into one small step at a time. Which step are you starting with? ⬇️",
+          f"No fluff, just the fastest path through '{short[:50]}'. Save this and try step 1 today. 💾",
+          f"If you're a {p.target_audience}, this 30-second breakdown of '{short[:40]}' is for you. Share it with someone who needs it. 🚀",
+        ]
+        ctas = [
+          "Save this and do step 1 today.",
+          "Comment your takeaway below.",
+          "Follow for more like this.",
+        ]
+        genre_tags = {
+          "Education": "#Learning #StudyTips #Education #StudentLife",
+          "Business": "#SmallBusiness #Entrepreneur #BusinessTips #Startup",
+          "Comedy": "#Comedy #Funny #Relatable #Meme",
+          "Fitness": "#Fitness #Workout #HealthTips #GymLife",
+          "Food": "#Food #Recipe #Foodie #Cooking",
+          "Lifestyle": "#Lifestyle #DailyRoutine #SelfImprovement #Inspiration",
+        }
+        base_tags = genre_tags.get(genre or "", "#HowTo #Tips #Growth")
         script = " ".join(x[1] for x in scenes)
         return {
-          "topic": topic, "hook": hook, "title": "5 AI Skills That Matter at Work",
+          "topic": topic, "hook": hook, "title": titles[seed % len(titles)],
           "script": script,
-          "caption": "AI fluency is becoming a practical workplace skill. Start with one capability, use it responsibly, and measure the outcome.",
-          "hashtags": "#AISkills #CareerGrowth #TechCareers #FutureOfWork #IndiaTech",
-          "cover_text": "5 AI Skills You Need", "cta": "Save this and practise one skill this week.",
-          "quality_score": 88, "scenes": scenes
+          "caption": captions[seed % len(captions)],
+          "hashtags": f"{base_tags} #Reels #Viral",
+          "cover_text": short[:60], "cta": ctas[(seed // 2) % len(ctas)],
+          "quality_score": 80 + (seed % 15), "scenes": scenes
         }
 
 

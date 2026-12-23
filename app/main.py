@@ -95,6 +95,14 @@ def get_provider():
         return GeminiContentProvider(settings.gemini_api_key,settings.gemini_model)
     return MockContentProvider()
 
+@app.get("/api/ai-status")
+def ai_status():
+    if settings.ai_provider=="custom" and settings.custom_ai_base_url:
+        return {"provider": f"custom:{settings.custom_ai_model or 'default'}"}
+    if settings.ai_provider=="gemini" and settings.gemini_api_key:
+        return {"provider": f"gemini:{settings.gemini_model}"}
+    return {"provider": "mock"}
+
 @app.post("/api/reels/generate")
 def generate(genre:str=Form("Education"),user_prompt:str=Form(""),u=Depends(current_user),db:Session=Depends(get_db)):
     p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))

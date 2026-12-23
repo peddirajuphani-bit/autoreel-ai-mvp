@@ -58,9 +58,9 @@ def make_card(path, headline, color):
         y+=h+18
     img.save(path)
 
-def render_scene_fallback(i, s, td):
+def render_scene_fallback(i, s, td, color_offset=0):
     card=Path(td)/f"card{i}.png"
-    make_card(card,s.headline,_COLORS[i%len(_COLORS)])
+    make_card(card,s.headline,_COLORS[(i+color_offset)%len(_COLORS)])
     clip=Path(td)/f"s{i}.mp4"
     vf=fade_vf(s.duration)
     cmd=[ffmpeg_exe(),"-y","-loop","1","-framerate","30","-i",str(card),
@@ -77,15 +77,16 @@ def render(reel):
         for i,s in enumerate(reel.scenes):
             clip=Path(td)/f"s{i}.mp4"
             if use_drawtext:
+                color=_COLORS[(i+int(reel.id or 0))%len(_COLORS)]
                 vf=(f"drawtext=fontfile={esc_fp(find_font())}:"
                     f"text='{esc(s.headline)}':fontcolor=white:fontsize=72:line_spacing=18:"
                     f"x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.25:boxborderw=45,"
                     f"{fade_vf(s.duration)}")
-                cmd=[ffmpeg_exe(),"-y","-f","lavfi","-i",f"color=c={_COLORS[i%len(_COLORS)]}:s=1080x1920:d={s.duration}",
+                cmd=[ffmpeg_exe(),"-y","-f","lavfi","-i",f"color=c={color}:s=1080x1920:d={s.duration}",
                      "-vf",vf,"-r","30","-c:v","libx264","-pix_fmt","yuv420p",str(clip)]
                 subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             else:
-                clip=render_scene_fallback(i,s,td)
+                clip=render_scene_fallback(i,s,td,int(reel.id or 0))
             clips.append(clip)
         concat=Path(td)/"list.txt"
         concat.write_text("".join(f"file '{p}'\n" for p in clips))

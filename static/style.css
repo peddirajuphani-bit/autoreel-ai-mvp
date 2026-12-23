@@ -35,6 +35,7 @@ section{margin-bottom:24px}
 h1{font-size:clamp(24px,3.6vw,34px);margin:0 0 8px;letter-spacing:-.4px}
 h2{margin:0 0 14px;font-size:17px}
 .sub{color:var(--muted);margin:0 0 18px}
+.aitag{font-size:12px;opacity:.85;padding:2px 8px;border:1px solid rgba(255,255,255,.12);border-radius:999px;white-space:nowrap}
 .muted{color:var(--muted)}
 button,.btn{
   border:0;border-radius:var(--r);padding:11px 16px;background:linear-gradient(90deg,var(--v1),var(--v2));
