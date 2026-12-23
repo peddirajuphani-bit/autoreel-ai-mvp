@@ -40,6 +40,9 @@ class Reel(Base):
     __tablename__ = "reels"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    genre: Mapped[str] = mapped_column(String(40), default="Education")
+    user_prompt: Mapped[str] = mapped_column(Text, default="")
+    final_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     topic: Mapped[str] = mapped_column(String(255))
     hook: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(String(255))

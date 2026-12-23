@@ -10,11 +10,22 @@ from .config import settings
 from .db import Base, engine, get_db
 from .models import User, BrandProfile, Reel, Scene, Publication, InstagramAccount
 from .auth import hash_password, verify_password, token_for, current_user
-from .providers import MockContentProvider, GeminiContentProvider, OpenAICompatibleContentProvider
+import random
+from .providers import MockContentProvider, GeminiContentProvider, OpenAICompatibleContentProvider, build_prompt
 from .state import move
 from .render import render
 
 Base.metadata.create_all(engine)
+
+def ensure_reel_columns():
+    if engine.dialect.name != "sqlite": return
+    with engine.connect() as conn:
+        cols={row[1] for row in conn.exec_driver_sql("PRAGMA table_info(reels)")}
+        for col,ddl in [("genre","VARCHAR(40) DEFAULT 'Education'"),("user_prompt","TEXT DEFAULT ''"),("final_prompt","TEXT")]:
+            if col not in cols: conn.exec_driver_sql(f"ALTER TABLE reels ADD COLUMN {col} {ddl}")
+        conn.commit()
+ensure_reel_columns()
+
 app=FastAPI(title=settings.app_name)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 Path(settings.storage_dir).mkdir(parents=True, exist_ok=True)
@@ -49,11 +60,33 @@ def get_brand(u=Depends(current_user),db:Session=Depends(get_db)):
 def profile_dict(p): return {c.name:getattr(p,c.name) for c in p.__table__.columns} if p else None
 
 @app.post("/api/brand")
-def save_brand(brand_name:str=Form(),primary_genre:str=Form(),target_audience:str=Form(),country:str=Form(),language:str=Form(),tone:str=Form(),objective:str=Form(),preferred_duration:int=Form(),topics_include:str=Form(""),topics_exclude:str=Form(""),u=Depends(current_user),db:Session=Depends(get_db)):
+def save_brand(brand_name:str=Form(None),primary_genre:str=Form(None),target_audience:str=Form(None),country:str=Form(None),language:str=Form(None),tone:str=Form(None),objective:str=Form(None),preferred_duration:int=Form(None),topics_include:str=Form(None),topics_exclude:str=Form(None),u=Depends(current_user),db:Session=Depends(get_db)):
     p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id)) or BrandProfile(user_id=u.id)
-    for k,v in locals().copy().items():
-        if k in {"brand_name","primary_genre","target_audience","country","language","tone","objective","preferred_duration","topics_include","topics_exclude"}: setattr(p,k,v)
+    updates={k:v for k,v in locals().copy().items() if v is not None and k in {"brand_name","primary_genre","target_audience","country","language","tone","objective","preferred_duration","topics_include","topics_exclude"}}
+    for k,v in updates.items(): setattr(p,k,v)
     db.add(p);db.commit();db.refresh(p);return profile_dict(p)
+
+SUGGESTIONS={
+ "Education":["5 AI tools every student should know","How I learned coding in 30 days","Common mistakes beginners make in Excel","Study hacks that actually work"],
+ "Business":["5 AI tools every small business should use","How to get your first 10 customers","Pricing mistakes that kill startups","Automate your business in one weekend"],
+ "Comedy":["Things only programmers understand","POV: your first day at a startup","Types of coworkers everyone knows","Expectation vs reality: working from home"],
+ "Fitness":["5 exercises you can do at your desk","What I eat in a day as a developer","Beginner mistakes at the gym","30-day plank challenge results"],
+ "Food":["5-minute breakfast for busy mornings","Street food secrets revealed","Meal prep for a week on a budget","Restaurant dishes you can make at home"],
+ "Lifestyle":["Morning routine of productive people","5 habits that changed my life","Declutter your desk in 10 minutes","Weekend reset routine"],
+ "Custom":["Behind the scenes of my work","3 lessons from this month","Answering your top questions","My favorite tools right now"],
+}
+
+@app.get("/api/suggest")
+def suggest(genre:str="Education",u=Depends(current_user),db:Session=Depends(get_db)):
+    genre=(genre or "Custom").strip()[:40]
+    p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))
+    ideas=None
+    try: ideas=get_provider().suggest(genre,p)
+    except Exception: ideas=None
+    if not ideas:
+        pool=SUGGESTIONS.get(genre,SUGGESTIONS["Custom"])
+        ideas=random.sample(pool,min(4,len(pool)))
+    return {"ideas":ideas[:4]}
 
 def get_provider():
     if settings.ai_provider=="custom" and settings.custom_ai_base_url:
@@ -63,13 +96,14 @@ def get_provider():
     return MockContentProvider()
 
 @app.post("/api/reels/generate")
-def generate(u=Depends(current_user),db:Session=Depends(get_db)):
+def generate(genre:str=Form("Education"),user_prompt:str=Form(""),u=Depends(current_user),db:Session=Depends(get_db)):
     p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))
     if not p: raise HTTPException(400,"Create brand profile first")
-    try: data=get_provider().generate(p)
+    genre=(genre or "Education").strip()[:40] or "Education"
+    try: data=get_provider().generate(p,genre=genre,user_prompt=user_prompt)
     except ValueError as e: raise HTTPException(502,str(e))
     except Exception: raise HTTPException(502,"AI provider request failed")
-    r=Reel(user_id=u.id,duration=p.preferred_duration,**{k:data[k] for k in ["topic","hook","title","script","caption","hashtags","cover_text","cta","quality_score"]})
+    r=Reel(user_id=u.id,genre=genre,user_prompt=user_prompt,final_prompt=build_prompt(p,genre=genre,user_prompt=user_prompt),duration=p.preferred_duration,**{k:data[k] for k in ["topic","hook","title","script","caption","hashtags","cover_text","cta","quality_score"]})
     db.add(r);db.flush()
     move(r,"SCRIPT_GENERATED")
     for i,(h,v,d) in enumerate(data["scenes"],1): db.add(Scene(reel_id=r.id,scene_number=i,headline=h,voiceover_text=v,duration=d))
@@ -86,7 +120,7 @@ def fetch_reel(db,rid,uid):
     return r
 
 def reel_dict(r):
-    return {"id":r.id,"topic":r.topic,"hook":r.hook,"title":r.title,"script":r.script,"caption":r.caption,"hashtags":r.hashtags,"cover_text":r.cover_text,"cta":r.cta,"duration":r.duration,"quality_score":r.quality_score,"status":r.status,"scheduled_at":r.scheduled_at.isoformat() if r.scheduled_at else None,"video_url":f"/api/reels/{r.id}/video" if r.video_path else None,"scenes":[{"id":s.id,"scene_number":s.scene_number,"headline":s.headline,"voiceover_text":s.voiceover_text,"duration":s.duration} for s in r.scenes]}
+    return {"id":r.id,"genre":r.genre or "Education","user_prompt":r.user_prompt or "","final_prompt":r.final_prompt or "","topic":r.topic,"hook":r.hook,"title":r.title,"script":r.script,"caption":r.caption,"hashtags":r.hashtags,"cover_text":r.cover_text,"cta":r.cta,"duration":r.duration,"quality_score":r.quality_score,"status":r.status,"scheduled_at":r.scheduled_at.isoformat() if r.scheduled_at else None,"video_url":f"/api/reels/{r.id}/video" if r.video_path else None,"scenes":[{"id":s.id,"scene_number":s.scene_number,"headline":s.headline,"voiceover_text":s.voiceover_text,"duration":s.duration} for s in r.scenes]}
 
 @app.get("/api/reels")
 def list_reels(u=Depends(current_user),db:Session=Depends(get_db)):

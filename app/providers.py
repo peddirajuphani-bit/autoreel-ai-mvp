@@ -3,7 +3,8 @@ from abc import ABC, abstractmethod
 
 class ContentProvider(ABC):
     @abstractmethod
-    def generate(self, profile): ...
+    def generate(self, profile, genre=None, user_prompt=None): ...
+    def suggest(self, genre=None, profile=None): return None
 
 TEXT_FIELDS = ["topic", "hook", "title", "script", "caption", "hashtags", "cover_text", "cta"]
 
@@ -45,17 +46,18 @@ def normalize_plan(data, target_duration):
     return plan
 
 class MockContentProvider(ContentProvider):
-    def generate(self, p):
-        topic = f"5 practical AI skills for {p.target_audience}"
+    def generate(self, p, genre=None, user_prompt=None):
+        brief = (user_prompt or "").strip()
+        topic = brief or f"5 practical AI skills for {p.target_audience}"
         hook = "Your next career advantage may not be another certificate."
         scenes = [
-          ("Stop collecting certificates", "Your next career advantage may not be another certificate.", 4),
-          ("Skill 1: Prompt clearly", "Learn to give AI clear context, constraints and examples.", 4),
-          ("Skill 2: Verify outputs", "Always check facts, numbers and sources before using an AI answer.", 4),
-          ("Skill 3: Automate workflows", "Connect AI to a repeatable work process, not just one-off questions.", 5),
-          ("Skill 4: Protect data", "Never paste confidential company or candidate information into unapproved tools.", 5),
-          ("Skill 5: Show outcomes", "Measure time saved, quality improved and business impact.", 4),
-          ("Save this checklist", "Save this Reel and choose one skill to practise this week.", 4),
+          ("Here's the idea", f"{topic[:120]} — let's break it down fast.", 4),
+          ("Why it matters", f"Most people in {p.target_audience} overlook this completely.", 4),
+          ("Start simple", f"Begin with the basics of {topic[:80]}. Keep it repeatable.", 4),
+          ("Make it a habit", f"Turn it into a small daily action. Consistency beats intensity.", 5),
+          ("Measure the result", f"Track one number for a week and see what improves.", 5),
+          ("Avoid this mistake", f"Don't overcomplicate it. One step at a time wins.", 4),
+          ("Save this", f"Save this Reel and try one tip today.", 4),
         ]
         script = " ".join(x[1] for x in scenes)
         return {
@@ -68,13 +70,20 @@ class MockContentProvider(ContentProvider):
         }
 
 
-def build_prompt(p):
-    return (
+def build_prompt(p, genre=None, user_prompt=None):
+    parts = [
         f"Create a {p.preferred_duration}-second Instagram Reel plan for the brand "
-        f"'{p.brand_name}' in the genre \"{p.primary_genre}\". Target audience: "
-        f"{p.target_audience}. Country: {p.country}. Language: {p.language}. Tone: {p.tone}. "
-        f"Objective: {p.objective}. Topics to include: {p.topics_include or 'none'}. "
-        f"Topics to avoid: {p.topics_exclude or 'none'}.\n\n"
+        f"'{p.brand_name}'. Target audience: {p.target_audience}. "
+        f"Country: {p.country}. Language: {p.language}. Tone: {p.tone}. "
+        f"Objective: {p.objective}."
+    ]
+    if genre: parts.append(f"Content genre/category: {genre}.")
+    if user_prompt and user_prompt.strip():
+        parts.append(f"The user's brief for this video (build the whole script around it): \"{user_prompt.strip()}\"")
+    else:
+        parts.append(f"Topics to include: {p.topics_include or 'none'}. Topics to avoid: {p.topics_exclude or 'none'}.")
+    header = " ".join(parts) + "\n\n"
+    return header + (
         "Return ONLY a JSON object with exactly these keys:\n"
         "- topic (string, <=200 chars)\n- hook (string, one punchy first line)\n"
         "- title (string)\n- script (string, all voiceover text joined)\n"
@@ -92,13 +101,13 @@ class GeminiContentProvider(ContentProvider):
         self.api_key, self.model, self.base_url = api_key, model, base_url
         self.httpx = httpx
 
-    def generate(self, p):
+    def generate(self, p, genre=None, user_prompt=None):
         with self.httpx.Client(timeout=90) as c:
             r = c.post(
                 f"{self.base_url}/models/{self.model}:generateContent",
                 params={"key": self.api_key},
                 json={
-                    "contents": [{"parts": [{"text": build_prompt(p)}]}],
+                    "contents": [{"parts": [{"text": build_prompt(p, genre=genre, user_prompt=user_prompt)}]}],
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8},
                 },
             )
@@ -118,6 +127,23 @@ class GeminiContentProvider(ContentProvider):
             raise ValueError("Gemini returned non-JSON content")
         return normalize_plan(data, p.preferred_duration)
 
+    def suggest(self, genre=None, profile=None):
+        q = (f"List exactly 4 short, catchy Instagram Reel topic ideas for the genre '{genre or 'general'}'"
+             + (f" for the brand '{profile.brand_name}' targeting {profile.target_audience}." if profile else ".")
+             + " One idea per line, no numbering, no quotes, no extra text.")
+        with self.httpx.Client(timeout=60) as c:
+            r = c.post(
+                f"{self.base_url}/models/{self.model}:generateContent",
+                params={"key": self.api_key},
+                json={"contents": [{"parts": [{"text": q}]}],
+                      "generationConfig": {"temperature": 1.0}},
+            )
+        if r.status_code >= 400: return None
+        try: text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        except (KeyError, IndexError, TypeError): return None
+        lines = [l.strip(" -\"'") for l in text.splitlines() if l.strip()]
+        return [l for l in lines if 3 < len(l) < 120][:4] or None
+
 class OpenAICompatibleContentProvider(ContentProvider):
     def __init__(self, base_url, model, api_key="", json_mode=True):
         import httpx
@@ -125,7 +151,7 @@ class OpenAICompatibleContentProvider(ContentProvider):
         self.api_key, self.json_mode = api_key, json_mode
         self.httpx = httpx
 
-    def generate(self, p):
+    def generate(self, p, genre=None, user_prompt=None):
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -133,7 +159,7 @@ class OpenAICompatibleContentProvider(ContentProvider):
             "model": self.model,
             "messages": [
                 {"role": "system", "content": "You are an assistant that outputs only valid JSON."},
-                {"role": "user", "content": build_prompt(p)},
+                {"role": "user", "content": build_prompt(p, genre=genre, user_prompt=user_prompt)},
             ],
             "temperature": 0.8,
         }
@@ -156,3 +182,18 @@ class OpenAICompatibleContentProvider(ContentProvider):
         except (json.JSONDecodeError, TypeError):
             raise ValueError("AI returned non-JSON content (try CUSTOM_AI_JSON_MODE=false if your server handles JSON prompting only)")
         return normalize_plan(data, p.preferred_duration)
+
+    def suggest(self, genre=None, profile=None):
+        headers = {"Content-Type": "application/json"}
+        if self.api_key: headers["Authorization"] = f"Bearer {self.api_key}"
+        q = (f"List exactly 4 short, catchy Instagram Reel topic ideas for the genre '{genre or 'general'}'"
+             + (f" for the brand '{profile.brand_name}' targeting {profile.target_audience}." if profile else ".")
+             + " One idea per line, no numbering, no quotes, no extra text.")
+        payload = {"model": self.model, "messages": [{"role": "user", "content": q}], "temperature": 1.0}
+        with self.httpx.Client(timeout=60) as c:
+            r = c.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
+        if r.status_code >= 400: return None
+        try: text = r.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError): return None
+        lines = [l.strip(" -\"'") for l in text.splitlines() if l.strip()]
+        return [l for l in lines if 3 < len(l) < 120][:4] or None

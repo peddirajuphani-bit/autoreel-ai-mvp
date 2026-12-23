@@ -5,67 +5,160 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AutoReel AI — Instagram Reels, generated</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header>
   <div class="logo"><span class="logo-mark">🎬</span> AutoReel&nbsp;<span class="grad">AI</span></div>
-  <span id="who" class="who"></span>
+  <div class="who-wrap"><span id="who" class="who"></span><button id="logout" class="ghost small-btn" hidden>Logout</button></div>
 </header>
 <main>
+  <!-- ============ AUTH ============ -->
   <section id="auth" class="hero card" hidden>
     <h1>Create <span class="grad">Instagram Reels</span> with AI</h1>
     <p class="sub">Generate, approve, schedule and publish — through an official integration.</p>
     <div class="grid">
       <form id="register" class="card">
         <h2>🚀 Get started</h2>
-        <input name="name" placeholder="Your name" required>
-        <input name="email" type="email" placeholder="Email" required>
-        <input name="password" type="password" placeholder="Password" required>
+        <label>👤 Your name<input name="name" required autocomplete="name"></label>
+        <label>✉️ Email<input name="email" type="email" required autocomplete="email"></label>
+        <label>🔒 Password<input name="password" type="password" required autocomplete="new-password" minlength="6"></label>
         <button>Create my account</button>
       </form>
       <form id="login" class="card">
         <h2>👋 Welcome back</h2>
-        <input name="email" type="email" placeholder="Email" required>
-        <input name="password" type="password" placeholder="Password" required>
+        <label>✉️ Email<input name="email" type="email" required autocomplete="email"></label>
+        <label>🔒 Password<input name="password" type="password" required autocomplete="current-password"></label>
         <button class="ghost">Login</button>
       </form>
     </div>
   </section>
+
+  <!-- ============ APP ============ -->
   <section id="app" hidden>
-    <div class="grid">
-      <form id="brand" class="card">
-        <h2>🎯 Brand profile</h2>
-        <input name="brand_name" placeholder="Brand name" value="IBaseIT Careers" required>
-        <input name="primary_genre" value="AI + Career" placeholder="Genre" required>
-        <input name="target_audience" value="Indian IT professionals" placeholder="Target audience" required>
-        <div class="row2">
-          <input name="country" value="India" placeholder="Country" required>
-          <input name="language" value="English" placeholder="Language" required>
-        </div>
-        <div class="row2">
-          <input name="tone" value="Professional" placeholder="Tone" required>
-          <input name="objective" value="Grow followers" placeholder="Objective" required>
-        </div>
-        <select name="preferred_duration">
-          <option value="30">30 seconds</option>
-        </select>
-        <textarea name="topics_include" rows="2" placeholder="Topics to include (one per line)"></textarea>
-        <textarea name="topics_exclude" rows="2" placeholder="Topics to exclude"></textarea>
-        <button>Save profile</button>
-      </form>
-      <div class="card">
-        <h2>✨ Generator</h2>
-        <p class="muted">Turns your brand profile into a 30-second vertical Reel — scripted by AI, rendered as a real MP4.</p>
-        <button id="generate">⚡ Generate Reel</button>
-        <button class="ghost" id="logout" type="button">Logout</button>
-        <div id="status"></div>
+    <!-- 1. Slim brand bar -->
+    <div class="card brandbar">
+      <button id="brandToggle" class="brand-toggle" aria-expanded="false" aria-controls="brandQuick">
+        <span class="brand-ic">🏷️</span>
+        <span id="brandSummary" class="brand-summary">Loading brand…</span>
+        <span class="caret" aria-hidden="true">▾</span>
+      </button>
+      <div id="brandQuick" class="brand-quick" hidden>
+        <form id="brandQuickForm">
+          <input type="hidden" name="country">
+          <input type="hidden" name="language">
+          <input type="hidden" name="objective">
+          <input type="hidden" name="preferred_duration">
+          <input type="hidden" name="topics_include">
+          <input type="hidden" name="topics_exclude">
+          <input type="hidden" name="primary_genre">
+          <div class="quickgrid">
+            <label>🏷️ Brand name<input name="brand_name" required></label>
+            <label>👥 Target audience<input name="target_audience" required></label>
+          </div>
+          <div class="field">
+            <span class="lbl">🎙️ Tone of voice</span>
+            <div id="toneChips" class="chip-select" role="radiogroup" aria-label="Tone of voice">
+              <input type="hidden" name="tone">
+              <button type="button" data-tone="Professional" aria-pressed="false">Professional</button>
+              <button type="button" data-tone="Casual" aria-pressed="false">Casual</button>
+              <button type="button" data-tone="Funny" aria-pressed="false">Funny</button>
+              <button type="button" data-tone="Inspirational" aria-pressed="false">Inspirational</button>
+            </div>
+          </div>
+          <button class="small">Save brand</button>
+        </form>
+        <button id="editFull" class="linklike" type="button">Edit full profile →</button>
       </div>
     </div>
-    <h2 class="section-title">🎬 Your Reels</h2>
+
+    <!-- 2. Genre tabs -->
+    <nav id="tabsbar" class="tabsbar" aria-label="Genre folders">
+      <div id="tabs" class="tabs" role="tablist"></div>
+    </nav>
+
+    <!-- 3. Generator hero -->
+    <section class="genhero card" aria-label="Generator">
+      <h1>What do you want to <span class="grad">create</span> today?</h1>
+      <p class="sub">Reels are saved inside the <b id="genreLabel">Education</b> folder.</p>
+      <textarea id="userPrompt" rows="3" placeholder="e.g. 5 tips for small business owners using AI tools…" aria-label="What do you want to create?"></textarea>
+      <div id="chips" class="chips" aria-label="Suggested topics"></div>
+      <div class="genrow">
+        <button id="suggest" class="ghost" type="button">✨ Suggest for me</button>
+        <button id="editPrompt" class="linklike" type="button">Edit prompt</button>
+      </div>
+      <div id="promptPreview" class="preview" aria-live="polite"></div>
+      <textarea id="promptEdit" class="preview-edit" rows="4" hidden aria-label="Edit prompt"></textarea>
+      <button id="generate" class="big">⚡ Generate Reel</button>
+      <div id="regenRow" class="regen-row" hidden>
+        <button id="regenSame" class="ghost" type="button">🔁 Regenerate</button>
+        <button id="regenEdit" class="ghost" type="button">✏️ Edit prompt</button>
+        <button id="regenSurprise" class="ghost" type="button">🎲 Surprise me</button>
+      </div>
+    </section>
+
+    <!-- 5. Reels -->
+    <div class="reelshead">
+      <h2>🎬 <span id="reelsHeading">Education</span> reels</h2>
+      <div class="reelsctl">
+        <select id="filterStatus" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option>AWAITING_APPROVAL</option>
+          <option>APPROVED</option>
+          <option>SCHEDULED</option>
+          <option>PUBLISHED</option>
+          <option>RENDER_FAILED</option>
+        </select>
+        <select id="sortBy" aria-label="Sort reels">
+          <option value="new">Newest first</option>
+          <option value="score">Highest score</option>
+          <option value="status">By status</option>
+        </select>
+      </div>
+    </div>
     <div id="reels" class="reels"></div>
+    <div id="emptyState" class="empty" hidden>No reels yet in this genre. Generate your first one! ✨</div>
   </section>
 </main>
+
+<!-- Drawer: full brand profile -->
+<div id="drawerOverlay" hidden></div>
+<aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Full brand profile" hidden>
+  <div class="drawer-head">
+    <h2>⚙️ Full brand profile</h2>
+    <button id="drawerClose" class="ghost iconbtn" aria-label="Close profile editor">✕</button>
+  </div>
+  <form id="brand">
+    <details open>
+      <summary>📇 Basics</summary>
+      <label>🏷️ Brand name<input name="brand_name" required></label>
+      <label>👥 Target audience<input name="target_audience" required></label>
+      <div class="row2">
+        <label>🌍 Country<input name="country" required></label>
+        <label>🗣️ Language<input name="language" required></label>
+      </div>
+      <label>🗂️ Genre<input name="primary_genre" required></label>
+    </details>
+    <details>
+      <summary>🎙️ Voice &amp; goal</summary>
+      <label>🎭 Tone<input name="tone" required></label>
+      <label>🎯 Objective<input name="objective" required></label>
+      <label>⏱️ Duration
+        <select name="preferred_duration"><option value="30">30 seconds</option></select>
+      </label>
+    </details>
+    <details>
+      <summary>📜 Content rules</summary>
+      <label>➕ Topics to include<textarea name="topics_include" rows="2"></textarea></label>
+      <label>🚫 Topics to exclude<textarea name="topics_exclude" rows="2"></textarea></label>
+    </details>
+    <button>Save full profile</button>
+  </form>
+</aside>
+
 <footer>AutoReel AI · generated content · rendered with FFmpeg</footer>
 <script src="/static/app.js"></script>
 </body>
