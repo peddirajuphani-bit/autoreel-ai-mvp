@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     custom_ai_model: str = "llama3.1"
     custom_ai_api_key: str = ""
     custom_ai_json_mode: bool = True
+    ollama_base_url: str = "http://localhost:11434/v1"
+    ollama_model: str = "llama3.2"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.0-flash"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

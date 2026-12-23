@@ -89,6 +89,8 @@ def suggest(genre:str="Education",u=Depends(current_user),db:Session=Depends(get
     return {"ideas":ideas[:4]}
 
 def get_provider():
+    if settings.ai_provider=="ollama":
+        return OpenAICompatibleContentProvider(settings.ollama_base_url,settings.ollama_model,"ollama",False)
     if settings.ai_provider=="custom" and settings.custom_ai_base_url:
         return OpenAICompatibleContentProvider(settings.custom_ai_base_url,settings.custom_ai_model,settings.custom_ai_api_key,settings.custom_ai_json_mode)
     if settings.ai_provider=="gemini" and settings.gemini_api_key:
@@ -97,6 +99,8 @@ def get_provider():
 
 @app.get("/api/ai-status")
 def ai_status():
+    if settings.ai_provider=="ollama":
+        return {"provider": f"ollama:{settings.ollama_model}"}
     if settings.ai_provider=="custom" and settings.custom_ai_base_url:
         return {"provider": f"custom:{settings.custom_ai_model or 'default'}"}
     if settings.ai_provider=="gemini" and settings.gemini_api_key:
