@@ -313,6 +313,7 @@ function renderReels() {
         ${r.status === 'APPROVED' ? `<button onclick="publishReel(${r.id})">🚀 Publish</button>` : ''}
         ${r.video_url ? `<a class="btn ghost" href="${r.video_url}" download>⬇ Download</a>` : ''}
         ${r.user_prompt ? `<button class="ghost" onclick="regenFrom(${r.id})" title="Generate again with this prompt">🔁</button>` : ''}
+        <button class="ghost danger" onclick="deleteReel(${r.id})" title="Delete this reel">🗑️</button>
       </div>
     </article>`).join('');
   const empty = rows.length === 0;
@@ -324,6 +325,11 @@ function renderReels() {
   });
 }
 window.approve = async id => { await api(`/api/reels/${id}/approve`, { method: 'POST' }); loadReels(); };
+window.deleteReel = async id => {
+  if (!confirm('Delete this reel? The video and its script will be removed permanently.')) return;
+  try { await api(`/api/reels/${id}`, { method: 'DELETE' }); flash('Reel deleted'); loadReels(); }
+  catch (e) { alert(e.message); }
+};
 window.publishReel = async id => { const x = await api(`/api/reels/${id}/publish`, { method: 'POST' }); alert(x.message); loadReels(); };
 window.regenFrom = id => {
   const r = allReels.find(x => x.id === id); if (!r) return;

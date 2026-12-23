@@ -141,6 +141,15 @@ def list_reels(u=Depends(current_user),db:Session=Depends(get_db)):
 @app.get("/api/reels/{rid}")
 def get_reel(rid:int,u=Depends(current_user),db:Session=Depends(get_db)): return reel_dict(fetch_reel(db,rid,u.id))
 
+@app.delete("/api/reels/{rid}")
+def delete_reel(rid:int,u=Depends(current_user),db:Session=Depends(get_db)):
+    r=fetch_reel(db,rid,u.id)
+    if r.video_path:
+        try: Path(r.video_path).unlink(missing_ok=True)
+        except OSError: pass
+    db.delete(r); db.commit()
+    return {"ok":True}
+
 @app.get("/api/reels/{rid}/video")
 def video(rid:int,u=Depends(current_user),db:Session=Depends(get_db)):
     r=fetch_reel(db,rid,u.id)
