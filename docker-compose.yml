@@ -5,6 +5,5 @@ services:
     env_file: .env
     volumes:
       - ./storage:/app/storage
-      - ./autoreel.db:/app/autoreel.db
+      - ./data:/app/data
     restart: unless-stopped
-
