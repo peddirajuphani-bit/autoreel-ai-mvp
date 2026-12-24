@@ -134,19 +134,31 @@ def build_prompt(p, genre=None, user_prompt=None):
     ]
     if genre: parts.append(f"Content genre/category: {genre}.")
     if user_prompt and user_prompt.strip():
-        parts.append(f"The user's brief for this video (build the whole script around it): \"{user_prompt.strip()}\"")
+        parts.append(
+            f"The user's brief for this video: \"{user_prompt.strip()}\"\n"
+            "RULES: This brief is the entire subject of the video. Every scene must directly and "
+            "specifically teach, show, or say something concrete about THIS brief — not about the topic "
+            "in general. Use the exact subject, names, numbers, and details from the brief wherever they "
+            "appear. Do NOT produce a generic '5 tips' video that could apply to anything. If the brief "
+            "asks for specific tips/steps/dishes/tools, give exactly those, expanded with specifics."
+        )
     else:
         parts.append(f"Topics to include: {p.topics_include or 'none'}. Topics to avoid: {p.topics_exclude or 'none'}.")
-    header = " ".join(parts) + "\n\n"
+    header = " \n".join(parts) + "\n\n"
     return header + (
         "Return ONLY a JSON object with exactly these keys:\n"
-        "- topic (string, <=200 chars)\n- hook (string, one punchy first line)\n"
+        "- topic (string, <=200 chars, taken from the user's brief)\n"
+        "- hook (string, one punchy first line that names the brief's subject)\n"
         "- title (string)\n- script (string, all voiceover text joined)\n"
         "- caption (string, Instagram caption)\n- hashtags (string, space-separated #tags)\n"
         "- cover_text (string, <=60 chars)\n- cta (string, call to action)\n"
         f"- quality_score (number 0-100)\n"
         f"- scenes: a list of exactly 7 items, each a [headline, voiceover_text, duration] "
-        f"array where durations are integers and all 7 durations sum to {p.preferred_duration}.\n\n"
+        f"array where durations are integers and all 7 durations sum to {p.preferred_duration}.\n"
+        "Scene structure: hook -> context -> 3-4 concrete, specific points about the brief -> payoff -> CTA. "
+        "Headlines are big on-screen text: max 5 words, UPPERCASE-friendly, each mentioning a specific point "
+        "from the brief (never generic like 'THE IDEA' or 'STEP 1'). Voiceover text: 1-2 sentences each, "
+        "specific to the brief, no filler.\n\n"
         "Respond with JSON only, no markdown fences, no commentary."
     )
 
@@ -163,6 +175,7 @@ class GeminiContentProvider(ContentProvider):
                 params={"key": self.api_key},
                 json={
                     "contents": [{"parts": [{"text": build_prompt(p, genre=genre, user_prompt=user_prompt)}]}],
+                    "systemInstruction": {"parts": [{"text": "You are an expert short-form video scriptwriter. Follow the user's brief precisely and specifically. Output only valid JSON."}]},
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8},
                 },
             )
