@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     tts_voice: str = "en-IN-NeerjaNeural"
     music_dir: str = "./music"
     music_volume: float = 0.12
+    video_font: str = ""
+    movie_style: bool = True
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.0-flash"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

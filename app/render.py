@@ -19,14 +19,27 @@ def has_drawtext():
 
 def esc(s): return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
 
+CINEMATIC_FONTS = ["BebasNeue-Regular.ttf", "Anton-Regular.ttf", "Oswald-Bold.ttf", "Montserrat-ExtraBold.ttf", "ArchivoBlack-Regular.ttf"]
+
 def find_font():
+    fonts_dir = Path(__file__).resolve().parent.parent / "fonts"
+    if settings.video_font:
+        custom = fonts_dir / settings.video_font
+        if custom.exists(): return str(custom)
+    for name in CINEMATIC_FONTS:          # prefer a downloaded movie-title font
+        c = fonts_dir / name
+        if c.exists(): return str(c)
     candidates = [
-        Path(__file__).resolve().parent.parent / "fonts" / "DejaVuSans-Bold.ttf",
+        fonts_dir / "DejaVuSans-Bold.ttf",
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ]
     for c in candidates:
         if c.exists(): return str(c)
-    raise RuntimeError("DejaVuSans-Bold.ttf font not found; place it under ./fonts/")
+    raise RuntimeError("No font found; place a .ttf under ./fonts/")
+
+def title_text(text):
+    """Movie-style: uppercase, cinematic fonts look best uppercase."""
+    return str(text).upper() if settings.movie_style else str(text)
 
 def esc_fp(p): return p.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
@@ -47,8 +60,8 @@ def make_card(path, headline, color):
     hexcolor=f"#{color[2:]}"
     img=Image.new("RGB",(1080,1920),hexcolor)
     d=ImageDraw.Draw(img)
-    font=ImageFont.truetype(find_font(),72)
-    lines=wrap_text(d,headline,font,880)
+    font=ImageFont.truetype(find_font(),100 if settings.movie_style else 72)
+    lines=wrap_text(d,title_text(headline),font,880)
     heights=[d.textbbox((0,0),l,font=font)[3]-d.textbbox((0,0),l,font=font)[1] for l in lines]
     total=sum(heights)+18*(len(lines)-1)
     y=(1920-total)/2
@@ -78,8 +91,10 @@ def render(reel):
             clip=Path(td)/f"s{i}.mp4"
             if use_drawtext:
                 color=_COLORS[(i+int(reel.id or 0))%len(_COLORS)]
+                htext=title_text(s.headline)
+                fontsize=100 if settings.movie_style else 72
                 vf=(f"drawtext=fontfile={esc_fp(find_font())}:"
-                    f"text='{esc(s.headline)}':fontcolor=white:fontsize=72:line_spacing=18:"
+                    f"text='{esc(htext)}':fontcolor=white:fontsize={fontsize}:line_spacing=18:"
                     f"x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.25:boxborderw=45,"
                     f"{fade_vf(s.duration)}")
                 cmd=[ffmpeg_exe(),"-y","-f","lavfi","-i",f"color=c={color}:s=1080x1920:d={s.duration}",
