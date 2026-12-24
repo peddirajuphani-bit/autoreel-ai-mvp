@@ -13,7 +13,7 @@
 <body>
 <header>
   <div class="logo"><span class="logo-mark">🎬</span> AutoReel&nbsp;<span class="grad">AI</span></div>
-  <div class="who-wrap"><span id="who" class="who"></span><button id="logout" class="ghost small-btn" hidden>Logout</button></div>
+  <div class="who-wrap"><span id="who" class="who"></span><button id="editFull" class="ghost small-btn" title="Brand settings, logo, language">⚙️ Brand</button><button id="logout" class="ghost small-btn" hidden>Logout</button></div>
 </header>
 <main>
   <!-- ============ AUTH ============ -->
@@ -39,41 +39,6 @@
 
   <!-- ============ APP ============ -->
   <section id="app" hidden>
-    <!-- 1. Slim brand bar -->
-    <div class="card brandbar">
-      <button id="brandToggle" class="brand-toggle" aria-expanded="false" aria-controls="brandQuick">
-        <span class="brand-ic">🏷️</span>
-        <span id="brandSummary" class="brand-summary">Loading brand…</span>
-        <span class="caret" aria-hidden="true">▾</span>
-      </button>
-      <div id="brandQuick" class="brand-quick" hidden>
-        <form id="brandQuickForm">
-          <input type="hidden" name="country">
-          <input type="hidden" name="language">
-          <input type="hidden" name="objective">
-          <input type="hidden" name="preferred_duration">
-          <input type="hidden" name="topics_include">
-          <input type="hidden" name="topics_exclude">
-          <input type="hidden" name="primary_genre">
-          <div class="quickgrid">
-            <label>🏷️ Brand name<input name="brand_name" required></label>
-            <label>👥 Target audience<input name="target_audience" required></label>
-          </div>
-          <div class="field">
-            <span class="lbl">🎙️ Tone of voice</span>
-            <div id="toneChips" class="chip-select" role="radiogroup" aria-label="Tone of voice">
-              <input type="hidden" name="tone">
-              <button type="button" data-tone="Professional" aria-pressed="false">Professional</button>
-              <button type="button" data-tone="Casual" aria-pressed="false">Casual</button>
-              <button type="button" data-tone="Funny" aria-pressed="false">Funny</button>
-              <button type="button" data-tone="Inspirational" aria-pressed="false">Inspirational</button>
-            </div>
-          </div>
-          <button class="small">Save brand</button>
-        </form>
-        <button id="editFull" class="linklike" type="button">Edit full profile →</button>
-      </div>
-    </div>
 
     <!-- 2. Genre tabs -->
     <nav id="tabsbar" class="tabsbar" aria-label="Genre folders">

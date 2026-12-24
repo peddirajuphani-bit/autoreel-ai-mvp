@@ -95,24 +95,20 @@ function syncForms() {
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   }
 }
-function updateSummary() {
-  const b = brand || {};
-  $('#brandSummary').textContent =
-    [b.brand_name || 'Set up your brand', b.target_audience || 'audience', b.tone || 'tone'].join('  •  ');
-}
-$('#brandToggle').onclick = () => {
+function updateSummary() { /* brand bar removed from UI */ }
+if ($('#brandToggle')) $('#brandToggle').onclick = () => {
   const open = $('#brandQuick').hidden;
   $('#brandQuick').hidden = !open;
   $('#brandToggle').setAttribute('aria-expanded', open);
 };
-$('#toneChips').onclick = e => {
+if ($('#toneChips')) $('#toneChips').onclick = e => {
   const b = e.target.closest('[data-tone]'); if (!b) return;
   $('#toneChips [name="tone"]').value = b.dataset.tone;
   for (const x of document.querySelectorAll('#toneChips [data-tone]')) {
     const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on);
   }
 };
-$('#brandQuickForm').onsubmit = async e => {
+if ($('#brandQuickForm')) $('#brandQuickForm').onsubmit = async e => {
   e.preventDefault();
   try {
     brand = await api('/api/brand', { method: 'POST', body: new FormData(e.target) });
