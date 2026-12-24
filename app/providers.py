@@ -44,6 +44,21 @@ def fallback_improved_prompt(prompt):
 
 TEXT_FIELDS = ["topic", "hook", "title", "script", "caption", "hashtags", "cover_text", "cta"]
 
+import re
+_ECHO_RE = re.compile(r"\b(create|make|design)\b[^,.]{0,30}\b(video|title|reel|intro)\b|\bthe video (should|will|must)\b|\bthe prompt\b|\blike a movie\b", re.I)
+
+def scrub_echo(headline, topic):
+    """Safety net: if the AI echoed the user's instructions into a headline, replace it
+    with a short title built from the video's actual subject."""
+    h = str(headline).strip()
+    if not _ECHO_RE.search(h):
+        return h
+    words = [w for w in re.findall(r"[A-Za-z\u0080-\uFFFF]+", str(topic or ""))
+             if len(w) > 2 and w.lower() not in {"create", "make", "video", "title", "using", "the", "like", "with", "name"}]
+    if words:
+        return " ".join(w.upper() for w in words[:4])
+    return "THIS IS THE STORY"
+
 def normalize_plan(data, target_duration):
     if not isinstance(data, dict):
         raise ValueError("AI response must be a JSON object")
@@ -65,7 +80,7 @@ def normalize_plan(data, target_duration):
             raise ValueError("AI response scenes must be [headline, voiceover, duration]")
         if not headline or not str(headline).strip():
             raise ValueError("AI response scene is missing a headline")
-        parsed.append((str(headline), str(voiceover), 1))
+        parsed.append((scrub_echo(headline, data.get("topic")), str(voiceover), 1))
     total_target = max(7, int(target_duration))
     weights = []
     for s in scenes:
@@ -200,6 +215,13 @@ def build_prompt(p, genre=None, user_prompt=None):
         "Headlines are big on-screen text: max 5 words, UPPERCASE-friendly, each mentioning a specific point "
         "from the brief (never generic like 'THE IDEA' or 'STEP 1'). Voiceover text: 1-2 sentences each, "
         "specific to the brief, no filler.\n\n"
+        "EXAMPLE of executing an instruction-style brief correctly. Brief: \"Create a title using the name "
+        "Phani Kumar, like a movie title\" — CORRECT first scene: [\"PHANI KUMAR\", \"Introducing Phani "
+        "Kumar — this is his story.\", 4]. WRONG first scene: [\"Create a title\", \"Let's create a title "
+        "for Phani Kumar.\", 4]. The video shows the RESULT, never mentions making videos.\n\n"
+        "FINAL CHECK before answering: if any scene text contains 'create', 'make a video', 'the video "
+        "should', 'the prompt', or 'title like a movie', you have failed — rewrite that scene to show the "
+        "outcome instead.\n\n"
         "Respond with JSON only, no markdown fences, no commentary."
     )
 
