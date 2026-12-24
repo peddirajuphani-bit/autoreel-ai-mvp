@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     custom_ai_json_mode: bool = True
     ollama_base_url: str = "http://localhost:11434/v1"
     ollama_model: str = "llama3.2"
+    voiceover_enabled: bool = True
+    music_enabled: bool = True
+    tts_voice: str = "en-IN-NeerjaNeural"
+    music_dir: str = "./music"
+    music_volume: float = 0.12
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.0-flash"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

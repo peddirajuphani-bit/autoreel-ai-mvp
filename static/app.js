@@ -278,7 +278,7 @@ async function pollGeneration() {
   for (let i = 0; i < 80; i++) { // up to ~4 minutes
     await new Promise(r => setTimeout(r, 3000));
     try { await loadReels(); } catch (e) { continue; }
-    if (!allReels.some(r => ['GENERATING', 'RENDERING'].includes(r.status))) break;
+    if (!allReels.some(r => ['GENERATING', 'RENDERING', 'RENDERED', 'QUALITY_CHECKING'].includes(r.status))) break;
   }
   pollTimer = null;
 }
@@ -316,7 +316,7 @@ function renderReels() {
       </div>
       <h3>${esc(r.title)}</h3>
       <small>${esc(r.topic)}</small>
-      ${['GENERATING','RENDERING'].includes(r.status) ? `<p class="hook gen-working">⏳ Writing your script and rendering the video… this page updates automatically.</p>`
+      ${['GENERATING','RENDERING','RENDERED','QUALITY_CHECKING'].includes(r.status) ? `<p class="hook gen-working">⏳ Writing your script and rendering the video… this page updates automatically.</p>`
         : r.status === 'AI_FAILED' ? `<p class="hook gen-failed">⚠️ ${esc(r.hook)}</p>`
         : r.status === 'RENDER_FAILED' ? `<p class="hook gen-failed">⚠️ Script ready, but video rendering failed.</p>`
         : `${r.video_url ? `<video controls preload="metadata" src="${r.video_url}"></video>` : ''}

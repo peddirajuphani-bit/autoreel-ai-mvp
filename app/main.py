@@ -13,7 +13,7 @@ from .auth import hash_password, verify_password, token_for, current_user
 import random
 from .providers import MockContentProvider, GeminiContentProvider, OpenAICompatibleContentProvider, build_prompt
 from .state import move
-from .render import render
+from .render import render, finalize
 
 Base.metadata.create_all(engine)
 
@@ -127,7 +127,10 @@ def _generate_in_background(reel_id:int):
         for i,(h,v,d) in enumerate(data["scenes"],1): db.add(Scene(reel_id=r.id,scene_number=i,headline=h,voiceover_text=v,duration=d))
         move(r,"ASSETS_READY");move(r,"RENDERING");db.commit()
         try:
-            r.video_path=render(r);move(r,"RENDERED");move(r,"QUALITY_CHECKING");move(r,"AWAITING_APPROVAL")
+            r.video_path=render(r);move(r,"RENDERED");db.commit()
+            try: finalize(r)  # attach voiceover + music; silent video kept on failure
+            except Exception: pass
+            move(r,"QUALITY_CHECKING");move(r,"AWAITING_APPROVAL")
         except Exception:
             r.status="RENDER_FAILED"
         db.commit()
