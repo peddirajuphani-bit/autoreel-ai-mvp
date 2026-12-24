@@ -176,7 +176,12 @@ def build_prompt(p, genre=None, user_prompt=None):
             "specifically teach, show, or say something concrete about THIS brief — not about the topic "
             "in general. Use the exact subject, names, numbers, and details from the brief wherever they "
             "appear. Do NOT produce a generic '5 tips' video that could apply to anything. If the brief "
-            "asks for specific tips/steps/dishes/tools, give exactly those, expanded with specifics."
+            "asks for specific tips/steps/dishes/tools, give exactly those, expanded with specifics.\n"
+            "CRITICAL: The brief may be phrased as an instruction (e.g. 'Create a title using the name "
+            "Phani Kumar'). NEVER put the instruction itself in the video. Execute it instead: the video "
+            "must show the RESULT (e.g. scenes presenting 'PHANI KUMAR' as a title with content about "
+            "him), not sentences about creating titles. The words 'create', 'make a video', 'the video "
+            "should' must never appear in any scene."
         )
     else:
         parts.append(f"Topics to include: {p.topics_include or 'none'}. Topics to avoid: {p.topics_exclude or 'none'}.")
