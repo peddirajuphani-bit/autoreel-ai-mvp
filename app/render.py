@@ -55,11 +55,31 @@ def wrap_text(draw, text, font, max_width):
 def fade_vf(duration):
     return f"fade=t=in:st=0:d=0.35,fade=t=out:st={max(0.1,duration-0.35):.2f}:d=0.35"
 
-def make_card(path, headline, color):
+def make_gradient(path, color):
+    """Vertical two-tone gradient fallback — always available, no network."""
+    from PIL import Image
+    base=f"#{color[2:]}"
+    top=Image.new("RGB",(1080,1920),"#000000")
+    bot=Image.new("RGB",(1080,1920),base)
+    mask=Image.new("L",(1080,1920))
+    mask.putdata([int(255*y/1920) for y in range(1920) for _ in range(1080)])
+    Image.composite(bot,top,mask).save(path)
+
+def make_card(path, headline, color, bg=None, logo=None):
     from PIL import Image, ImageDraw, ImageFont
-    hexcolor=f"#{color[2:]}"
-    img=Image.new("RGB",(1080,1920),hexcolor)
+    if bg and Path(bg).exists():
+        img=Image.open(bg).convert("RGB").resize((1080,1920))
+        dim=Image.new("RGB",(1080,1920),"#000000")
+        img=Image.blend(img,dim,0.35)          # darken for readability
+    else:
+        make_gradient(path,color)
+        img=Image.open(path).convert("RGB")
     d=ImageDraw.Draw(img)
+    if logo and Path(logo).exists():
+        try:
+            lg=Image.open(logo).convert("RGBA"); lg.thumbnail((200,200))
+            img.paste(lg,(1080-lg.width-40,40),lg)
+        except Exception: pass
     font=ImageFont.truetype(find_font(),100 if settings.movie_style else 72)
     lines=wrap_text(d,title_text(headline),font,880)
     heights=[d.textbbox((0,0),l,font=font)[3]-d.textbbox((0,0),l,font=font)[1] for l in lines]
@@ -67,41 +87,100 @@ def make_card(path, headline, color):
     y=(1920-total)/2
     for line,h in zip(lines,heights):
         w=d.textbbox((0,0),line,font=font)[2]
-        d.text(((1080-w)/2,y),line,font=font,fill="white")
+        d.text(((1080-w)/2,y),line,font=font,fill="white",stroke_width=2,stroke_fill="black")
         y+=h+18
     img.save(path)
 
-def render_scene_fallback(i, s, td, color_offset=0):
+def gen_backgrounds(reel, profile, td, count=3):
+    """Try AI-generated cinematic wallpapers (Pollinations, free); gradient fallback."""
+    import httpx, urllib.parse, random
+    topic=(reel.topic or reel.user_prompt or "")[:80]
+    theme={"Education":"modern learning, technology","Business":"modern office, growth, success",
+           "Comedy":"colorful fun vibe","Fitness":"gym, energy, sweat, motion",
+           "Food":"delicious food photography","Lifestyle":"inspiring daily life"}.get(reel.genre or "","inspiring modern vibe")
+    bgs=[]
+    if settings.ai_backgrounds:
+        with httpx.Client(timeout=90,follow_redirects=True) as c:
+            for i in range(count):
+                seed=random.randint(1,999999)
+                prompt=urllib.parse.quote(f"cinematic vertical wallpaper, {topic or theme}, {theme}, dramatic lighting, energetic, photorealistic, high detail, no text, 9:16")
+                p=Path(td)/f"bg{i}.jpg"
+                try:
+                    r=c.get(f"https://image.pollinations.ai/prompt/{prompt}?width=1080&height=1920&nologo=true&seed={seed}")
+                    if r.status_code==200 and len(r.content)>20000 and (r.headers.get("content-type","").startswith("image") or r.content[:4] in (b"\xff\xd8\xff\xe0",b"\xff\xd8\xff\xe1",b"\x89PNG")):
+                        p.write_bytes(r.content); bgs.append(p)
+                except Exception: pass
+    while len(bgs)<count:                     # gradient fallback keeps the look consistent
+        g=Path(td)/f"bg{len(bgs)}.png"
+        make_gradient(g,_COLORS[(len(bgs)+int(reel.id or 0))%len(_COLORS)])
+        bgs.append(g)
+    return bgs
+
+def logo_path_for(profile):
+    if not profile or not getattr(profile,"logo_path",None): return None
+    p=Path(profile.logo_path)
+    return p if p.exists() else None
+
+def render_scene_fallback(i, s, td, color_offset=0, bg=None, logo=None):
     card=Path(td)/f"card{i}.png"
-    make_card(card,s.headline,_COLORS[(i+color_offset)%len(_COLORS)])
+    make_card(card,s.headline,_COLORS[(i+color_offset)%len(_COLORS)],bg=bg,logo=logo)
     clip=Path(td)/f"s{i}.mp4"
-    vf=fade_vf(s.duration)
+    vf=f"{_kenburns(i)},{fade_vf(s.duration)}"
     cmd=[ffmpeg_exe(),"-y","-loop","1","-framerate","30","-i",str(card),
          "-t",str(s.duration),"-vf",vf,"-c:v","libx264","-pix_fmt","yuv420p",str(clip)]
     subprocess.run(cmd,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     return clip
 
-def render(reel):
+def _kenburns(i):
+    """Alternate zoom-in / zoom-out motion per scene for an energetic feel."""
+    if i % 2 == 0:
+        z="min(1+0.0015*on,1.18)"
+    else:
+        z="max(1.18-0.0015*on,1.0)"
+    return f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30"
+
+def render(reel, profile=None):
     outdir = Path(settings.storage_dir); outdir.mkdir(parents=True, exist_ok=True)
     target = outdir / f"reel-{reel.id}.mp4"
     with tempfile.TemporaryDirectory() as td:
         clips=[]
         use_drawtext=has_drawtext()
+        bgs=[]
+        logo=None
+        try:
+            bgs=gen_backgrounds(reel,profile,td)
+            logo=logo_path_for(profile)
+        except Exception:
+            bgs=[]
         for i,s in enumerate(reel.scenes):
             clip=Path(td)/f"s{i}.mp4"
-            if use_drawtext:
-                color=_COLORS[(i+int(reel.id or 0))%len(_COLORS)]
+            bg=bgs[i%len(bgs)] if bgs else None
+            if use_drawtext and bg:
                 htext=title_text(s.headline)
                 fontsize=100 if settings.movie_style else 72
-                vf=(f"drawtext=fontfile={esc_fp(find_font())}:"
-                    f"text='{esc(htext)}':fontcolor=white:fontsize={fontsize}:line_spacing=18:"
-                    f"x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.25:boxborderw=45,"
-                    f"{fade_vf(s.duration)}")
-                cmd=[ffmpeg_exe(),"-y","-f","lavfi","-i",f"color=c={color}:s=1080x1920:d={s.duration}",
-                     "-vf",vf,"-r","30","-c:v","libx264","-pix_fmt","yuv420p",str(clip)]
-                subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                text=(f"drawtext=fontfile={esc_fp(find_font())}:"
+                      f"text='{esc(htext)}':fontcolor=white:fontsize={fontsize}:line_spacing=18:"
+                      f"x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.25:boxborderw=45")
+                if logo:
+                    fc=(f"[0:v]{_kenburns(i)},drawbox=c=black@0.30:t=fill[v0];"
+                        f"[1:v]scale=180:-1[lg];"
+                        f"[v0][lg]overlay=W-w-40:40,{text},{fade_vf(s.duration)}[v]")
+                    cmd=[ffmpeg_exe(),"-y","-loop","1","-framerate","30","-i",str(bg),
+                         "-loop","1","-i",str(logo),
+                         "-t",str(s.duration),"-filter_complex",fc,"-map","[v]",
+                         "-r","30","-c:v","libx264","-pix_fmt","yuv420p",str(clip)]
+                else:
+                    fc=(f"[0:v]{_kenburns(i)},drawbox=c=black@0.30:t=fill,"
+                        f"{text},{fade_vf(s.duration)}[v]")
+                    cmd=[ffmpeg_exe(),"-y","-loop","1","-framerate","30","-i",str(bg),
+                         "-t",str(s.duration),"-filter_complex",fc,"-map","[v]",
+                         "-r","30","-c:v","libx264","-pix_fmt","yuv420p",str(clip)]
+                try:
+                    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except subprocess.CalledProcessError:
+                    clip=render_scene_fallback(i,s,td,int(reel.id or 0),bg=bg,logo=logo)
             else:
-                clip=render_scene_fallback(i,s,td,int(reel.id or 0))
+                clip=render_scene_fallback(i,s,td,int(reel.id or 0),bg=bg,logo=logo)
             clips.append(clip)
         concat=Path(td)/"list.txt"
         concat.write_text("".join(f"file '{p}'\n" for p in clips))

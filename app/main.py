@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
-from fastapi import FastAPI, Depends, HTTPException, Response, Form
+from fastapi import FastAPI, Depends, HTTPException, Response, Form, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, selectinload
@@ -26,9 +26,19 @@ def ensure_reel_columns():
         conn.commit()
 ensure_reel_columns()
 
+def ensure_brand_columns():
+    if engine.dialect.name != "sqlite": return
+    with engine.connect() as conn:
+        cols={row[1] for row in conn.exec_driver_sql("PRAGMA table_info(brand_profiles)")}
+        if "logo_path" not in cols: conn.exec_driver_sql("ALTER TABLE brand_profiles ADD COLUMN logo_path TEXT")
+        conn.commit()
+ensure_brand_columns()
+
 app=FastAPI(title=settings.app_name)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 Path(settings.storage_dir).mkdir(parents=True, exist_ok=True)
+Path(settings.uploads_dir).mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=settings.uploads_dir), name="uploads")
 
 @app.get("/")
 def home(): return FileResponse("static/index.html")
@@ -65,6 +75,20 @@ def save_brand(brand_name:str=Form(None),primary_genre:str=Form(None),target_aud
     updates={k:v for k,v in locals().copy().items() if v is not None and k in {"brand_name","primary_genre","target_audience","country","language","tone","objective","preferred_duration","topics_include","topics_exclude"}}
     for k,v in updates.items(): setattr(p,k,v)
     db.add(p);db.commit();db.refresh(p);return profile_dict(p)
+
+@app.post("/api/brand/logo")
+async def upload_logo(file: UploadFile = None,u=Depends(current_user),db:Session=Depends(get_db)):
+    p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))
+    if not p: raise HTTPException(400,"Create brand profile first")
+    ext=Path(file.filename or "").suffix.lower()
+    if ext not in {".png",".jpg",".jpeg",".webp"}: raise HTTPException(400,"Logo must be PNG, JPG or WEBP")
+    updir=Path(settings.uploads_dir); updir.mkdir(parents=True,exist_ok=True)
+    dest=updir/f"logo-{u.id}{ext}"
+    data=await file.read()
+    if len(data)>5_000_000: raise HTTPException(400,"Logo must be under 5 MB")
+    dest.write_bytes(data)
+    p.logo_path=str(dest);db.add(p);db.commit();db.refresh(p)
+    return profile_dict(p)
 
 SUGGESTIONS={
  "Education":["5 AI tools every student should know","How I learned coding in 30 days","Common mistakes beginners make in Excel","Study hacks that actually work"],
@@ -127,7 +151,7 @@ def _generate_in_background(reel_id:int):
         for i,(h,v,d) in enumerate(data["scenes"],1): db.add(Scene(reel_id=r.id,scene_number=i,headline=h,voiceover_text=v,duration=d))
         move(r,"ASSETS_READY");move(r,"RENDERING");db.commit()
         try:
-            r.video_path=render(r);move(r,"RENDERED");db.commit()
+            r.video_path=render(r,p);move(r,"RENDERED");db.commit()
             try: finalize(r)  # attach voiceover + music; silent video kept on failure
             except Exception: pass
             move(r,"QUALITY_CHECKING");move(r,"AWAITING_APPROVAL")

@@ -25,6 +25,7 @@ class BrandProfile(Base):
     preferred_duration: Mapped[int] = mapped_column(Integer, default=30)
     topics_include: Mapped[str] = mapped_column(Text, default="")
     topics_exclude: Mapped[str] = mapped_column(Text, default="")
+    logo_path: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 class InstagramAccount(Base):
     __tablename__ = "instagram_accounts"

@@ -88,6 +88,7 @@ function syncForms() {
       const el = $(`${form} [name="${k}"]`); if (el) el.value = v ?? '';
     }
   }
+  showLogo(brand?.logo_path);
   for (const b of document.querySelectorAll('#toneChips [data-tone]')) {
     const on = (brand?.tone === b.dataset.tone);
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
@@ -117,6 +118,24 @@ $('#brandQuickForm').onsubmit = async e => {
     syncForms(); updateSummary(); renderPreview();
     flash('✓ Brand saved.');
   } catch (x) { alert(x.message); }
+};
+
+/* ============ logo upload ============ */
+function showLogo(p) {
+  if (!p) return;
+  const img = $('#logoPreview');
+  img.src = String(p).replace(/^\.\//, '/');
+  img.hidden = false;
+}
+$('#logoFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append('file', f);
+  try {
+    brand = await api('/api/brand/logo', { method: 'POST', body: fd });
+    showLogo(brand.logo_path);
+    flash('✓ Logo uploaded — new reels will show it top-right.');
+  } catch (x) { alert('Logo upload failed: ' + x.message); }
+  e.target.value = '';
 };
 
 /* ============ drawer (full profile) ============ */

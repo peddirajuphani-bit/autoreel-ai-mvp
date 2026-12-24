@@ -186,3 +186,7 @@ input::placeholder,textarea::placeholder{color:#6b7099}
 footer{text-align:center;color:var(--muted);padding:34px 0 44px;font-size:13px}
 small{color:var(--muted)}
 .ok-msg{color:var(--ok);font-weight:600}
+
+/* logo upload */
+.hint{font-size:.85rem;color:var(--muted,#9aa3b2);margin:6px 0 10px}
+.logo-preview{display:block;max-width:120px;max-height:120px;margin-top:10px;border-radius:8px;border:1px solid var(--border,#2a3140);background:#0d1117;padding:6px}
