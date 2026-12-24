@@ -92,6 +92,14 @@
       </div>
       <div id="promptPreview" class="preview" aria-live="polite"></div>
       <textarea id="promptEdit" class="preview-edit" rows="4" hidden aria-label="Edit prompt"></textarea>
+      <div id="promptSuggest" class="suggest-card" hidden aria-live="polite">
+        <p class="s-title">💡 Your prompt asks for effects this video maker can't do (like letter-by-letter animation). Here's an achievable version that keeps your idea:</p>
+        <p id="suggestText" class="s-text"></p>
+        <div class="genrow">
+          <button id="suggestUse" class="use-btn" type="button">✨ Use this &amp; generate</button>
+          <button id="suggestKeep" class="ghost" type="button">➡️ Keep my original</button>
+        </div>
+      </div>
       <button id="generate" class="big">⚡ Generate Reel</button>
       <div id="regenRow" class="regen-row" hidden>
         <button id="regenSame" class="ghost" type="button">🔁 Regenerate</button>

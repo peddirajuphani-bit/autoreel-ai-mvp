@@ -11,7 +11,7 @@ from .db import Base, engine, get_db, SessionLocal
 from .models import User, BrandProfile, Reel, Scene, Publication, InstagramAccount
 from .auth import hash_password, verify_password, token_for, current_user
 import random
-from .providers import MockContentProvider, GeminiContentProvider, OpenAICompatibleContentProvider, build_prompt
+from .providers import MockContentProvider, GeminiContentProvider, OpenAICompatibleContentProvider, build_prompt, fallback_improved_prompt
 from .state import move
 from .render import render, finalize
 
@@ -99,6 +99,23 @@ SUGGESTIONS={
  "Lifestyle":["Morning routine of productive people","5 habits that changed my life","Declutter your desk in 10 minutes","Weekend reset routine"],
  "Custom":["Behind the scenes of my work","3 lessons from this month","Answering your top questions","My favorite tools right now"],
 }
+
+EFFECT_HINTS = ["letter by letter","letter-by-letter","animate","animation","explode","explosion",
+                "blast","fire effect","3d","vfx","special effect","motion graphic","transition",
+                "neon effect","particle","coming one by one","one by one"]
+
+def needs_prompt_help(prompt:str) -> bool:
+    low=(prompt or "").lower()
+    return any(w in low for w in EFFECT_HINTS)
+
+@app.post("/api/improve-prompt")
+def improve_prompt(genre:str=Form("Education"),prompt:str=Form(...),u=Depends(current_user),db:Session=Depends(get_db)):
+    p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))
+    improved=None
+    try: improved=get_provider().improve_prompt(prompt,genre,p)
+    except Exception: improved=None
+    if not improved: improved=fallback_improved_prompt(prompt)
+    return {"improved":improved}
 
 @app.get("/api/suggest")
 def suggest(genre:str="Education",u=Depends(current_user),db:Session=Depends(get_db)):

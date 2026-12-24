@@ -190,3 +190,10 @@ small{color:var(--muted)}
 /* logo upload */
 .hint{font-size:.85rem;color:var(--muted,#9aa3b2);margin:6px 0 10px}
 .logo-preview{display:block;max-width:120px;max-height:120px;margin-top:10px;border-radius:8px;border:1px solid var(--border,#2a3140);background:#0d1117;padding:6px}
+
+/* AI prompt coach suggestion card */
+.suggest-card{margin-top:14px;padding:16px 18px;border-radius:10px;background:linear-gradient(135deg,rgba(124,92,255,.12),rgba(124,92,255,.04));border:1px solid rgba(124,92,255,.45)}
+.suggest-card .s-title{margin:0 0 8px;font-size:.92rem;font-weight:600}
+.suggest-card .s-text{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:rgba(0,0,0,.25);font-size:.95rem}
+.suggest-card .use-btn{padding:8px 16px;border-radius:8px;border:0;background:#7c5cff;color:#fff;font-weight:600;cursor:pointer}
+.suggest-card .use-btn:hover{filter:brightness(1.1)}

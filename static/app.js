@@ -263,6 +263,19 @@ $('#suggest').onclick = async () => {
   finally { btn.disabled = false; btn.textContent = '✨ Suggest for me'; }
 };
 
+$('#suggestUse').onclick = () => {
+  const card = $('#promptSuggest');
+  const improved = card.dataset.improved, genre = card.dataset.genre;
+  card.hidden = true;
+  $('#userPrompt').value = improved;
+  doGenerate({ genre, prompt: improved, skipCoach: true });
+};
+$('#suggestKeep').onclick = () => {
+  const card = $('#promptSuggest');
+  const genre = card.dataset.genre;
+  card.hidden = true;
+  doGenerate({ genre, skipCoach: true });
+};
 $('#generate').onclick = () => doGenerate();
 $('#regenSame').onclick = () => doGenerate(lastGenerate);
 $('#regenEdit').onclick = () => { promptEditMode = true; renderPreview(); $('#promptEdit').focus(); $('#promptEdit').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
@@ -273,10 +286,26 @@ $('#regenSurprise').onclick = async () => {
   } catch (x) { alert(x.message); }
 };
 
+const EFFECT_RE = /(letter[- ]by[- ]letter|one by one|animat|explod|explosion|blast|fire effect|\b3d\b|\bvfx\b|special effect|motion graphic|transition|neon effect|particle)/i;
+
 async function doGenerate(opts) {
   const genre = opts?.genre || activeGenre;
-  const prompt = opts?.prompt ?? activePrompt();
+  let prompt = opts?.prompt ?? activePrompt();
   if (!prompt) { alert('Tell me what to create first — type a topic or pick a suggestion ✨'); $('#userPrompt').focus(); return; }
+  if (!opts?.skipCoach && EFFECT_RE.test(prompt)) {
+    try {
+      const { improved } = await api('/api/improve-prompt', { method: 'POST', body: new URLSearchParams({ genre, prompt }) });
+      if (improved && improved !== prompt) {
+        $('#suggestText').textContent = improved;
+        $('#promptSuggest').hidden = false;
+        $('#promptSuggest').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        $('#promptSuggest').dataset.improved = improved;
+        $('#promptSuggest').dataset.genre = genre;
+        return; // wait for the user's choice — permission before generating
+      }
+    } catch (e) { /* fall through and generate as-is */ }
+  }
+  $('#promptSuggest').hidden = true;
   lastGenerate = { genre, prompt };
   const btn = $('#generate'); btn.disabled = true; btn.textContent = '⏳ Generating…';
   $('#regenRow').hidden = true;

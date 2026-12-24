@@ -5,6 +5,42 @@ class ContentProvider(ABC):
     @abstractmethod
     def generate(self, profile, genre=None, user_prompt=None): ...
     def suggest(self, genre=None, profile=None): return None
+    def improve_prompt(self, user_prompt, genre=None, profile=None): return None
+
+CAN_DO = ("AI-generated cinematic background images, slow zoom (Ken Burns) motion on every scene, "
+          "big UPPERCASE movie-style title text with bold cinematic fonts, voiceover narration reading "
+          "the script, background music, up to 7 scenes totalling under a minute")
+CANNOT_DO = ("letter-by-letter or word-by-word text animation, explosions/fire/spark effects, animated "
+             "graphics or motion graphics, 3D animation, fancy transitions, real video footage, faces, "
+             "or any moving on-screen elements — every scene is a cinematic still image with text")
+
+def improve_query(user_prompt, genre=None, profile=None):
+    return (
+        f"A user typed this brief for an Instagram reel made by an automated video generator: \"{user_prompt}\"\n\n"
+        f"The generator CAN do: {CAN_DO}.\n"
+        f"The generator CANNOT do: {CANNOT_DO}.\n\n"
+        "Rewrite the brief so it keeps the user's core goal, subject and mood, but asks only for achievable "
+        "things — translate the effects they wanted (e.g. 'letter by letter like a movie title') into achievable "
+        "cinematic language (e.g. 'a dramatic movie-style title reveal of the name in big bold letters on an "
+        "epic cinematic background'). Keep it under 40 words. Return ONLY the rewritten brief text — no quotes, "
+        "no explanation, no preamble."
+    )
+
+def fallback_improved_prompt(prompt):
+    """Rule-based rewrite when the AI can't be reached."""
+    import re
+    t = prompt
+    for pat, rep in [
+        (r"letter[- ]by[- ]letter\S*", "a bold movie-style title reveal"),
+        (r"\b(explod\w*|blast\w*|fire\s*effect\w*|explosion\w*)\b", "dramatic cinematic lighting"),
+        (r"\b(animat\w*|3d|vfx|special effect\w*|motion graphic\w*|transition\w*)\b", "cinematic zoom"),
+        (r"\bneon\s*effect\w*\b", "glowing neon-style colours"),
+    ]:
+        t = re.sub(pat, rep, t, flags=re.I)
+    t = re.sub(r"\s{2,}", " ", t).strip(" ,.")
+    if t.lower() == prompt.lower().strip(" ,."):
+        t = f"{prompt} — as a dramatic cinematic reel with big movie-style text on epic AI-generated backgrounds"
+    return t
 
 TEXT_FIELDS = ["topic", "hook", "title", "script", "caption", "hashtags", "cover_text", "cta"]
 
@@ -226,6 +262,20 @@ class GeminiContentProvider(ContentProvider):
         lines = [l.strip(" -\"'") for l in text.splitlines() if l.strip()]
         return [l for l in lines if 3 < len(l) < 120][:4] or None
 
+    def improve_prompt(self, user_prompt, genre=None, profile=None):
+        with self.httpx.Client(timeout=60) as c:
+            r = c.post(
+                f"{self.base_url}/models/{self.model}:generateContent",
+                params={"key": self.api_key},
+                json={"contents": [{"parts": [{"text": improve_query(user_prompt, genre, profile)}]}],
+                      "generationConfig": {"temperature": 0.6}},
+            )
+        if r.status_code >= 400: return None
+        try: text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        except (KeyError, IndexError, TypeError): return None
+        text = text.strip().strip('"')
+        return text if 0 < len(text) <= 400 else None
+
 class OpenAICompatibleContentProvider(ContentProvider):
     def __init__(self, base_url, model, api_key="", json_mode=True):
         import httpx
@@ -279,3 +329,15 @@ class OpenAICompatibleContentProvider(ContentProvider):
         except (KeyError, IndexError, TypeError): return None
         lines = [l.strip(" -\"'") for l in text.splitlines() if l.strip()]
         return [l for l in lines if 3 < len(l) < 120][:4] or None
+
+    def improve_prompt(self, user_prompt, genre=None, profile=None):
+        headers = {"Content-Type": "application/json"}
+        if self.api_key: headers["Authorization"] = f"Bearer {self.api_key}"
+        payload = {"model": self.model, "messages": [{"role": "user", "content": improve_query(user_prompt, genre, profile)}], "temperature": 0.6}
+        with self.httpx.Client(timeout=60) as c:
+            r = c.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
+        if r.status_code >= 400: return None
+        try: text = r.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError): return None
+        text = text.strip().strip('"')
+        return text if 0 < len(text) <= 400 else None
