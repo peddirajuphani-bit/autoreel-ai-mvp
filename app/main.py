@@ -30,7 +30,8 @@ def ensure_brand_columns():
     if engine.dialect.name != "sqlite": return
     with engine.connect() as conn:
         cols={row[1] for row in conn.exec_driver_sql("PRAGMA table_info(brand_profiles)")}
-        if "logo_path" not in cols: conn.exec_driver_sql("ALTER TABLE brand_profiles ADD COLUMN logo_path TEXT")
+        for col,ddl in [("logo_path","TEXT"),("interests","TEXT DEFAULT ''"),("onboarded","BOOLEAN DEFAULT 0")]:
+            if col not in cols: conn.exec_driver_sql(f"ALTER TABLE brand_profiles ADD COLUMN {col} {ddl}")
         conn.commit()
 ensure_brand_columns()
 
@@ -117,6 +118,80 @@ def improve_prompt(genre:str=Form("Education"),prompt:str=Form(...),u=Depends(cu
     if not improved: improved=fallback_improved_prompt(prompt)
     return {"improved":improved}
 
+PREF_MAP = {"interests":"primary_genre","audience":"target_audience","objective":"objective","style":"tone","language":"language"}
+
+@app.get("/api/prefs")
+def get_prefs(u=Depends(current_user),db:Session=Depends(get_db)):
+    p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))
+    if not p: return {"onboarded":False}
+    return {"onboarded":bool(p.onboarded),"interests":p.primary_genre,"audience":p.target_audience,
+            "objective":p.objective,"style":p.tone,"language":p.language,"brand_name":p.brand_name}
+
+@app.post("/api/prefs")
+def save_prefs(interests:str=Form(None),audience:str=Form(None),objective:str=Form(None),style:str=Form(None),language:str=Form(None),brand_name:str=Form(None),u=Depends(current_user),db:Session=Depends(get_db)):
+    p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id)) or BrandProfile(user_id=u.id,brand_name=brand_name or u.name)
+    updates={"interests":interests,"audience":audience,"objective":objective,"style":style,"language":language,"brand_name":brand_name}
+    for k,v in updates.items():
+        if v: setattr(p,PREF_MAP[k],v[:250])
+    p.onboarded=True
+    db.add(p);db.commit();db.refresh(p)
+    return {"ok":True,"onboarded":True}
+
+ASSISTANT_SYSTEM = (
+    "You are AutoReel AI's friendly assistant for beginners creating Instagram reels. "
+    "The app turns an idea into a short vertical video: AI writes a 7-scene script (hook, points, CTA), "
+    "generates cinematic backgrounds, adds big movie-style text, zoom motion, voiceover and music. "
+    "Answer the user's message conversationally with practical reel ideas tailored to them. "
+    "Give 3-5 concrete, specific reel ideas as lines starting with '- '. Keep the whole reply under 130 words. "
+    "End with one short encouraging sentence. Plain text only, no markdown headers."
+)
+
+FALLBACK_IDEAS = {
+    "restaurant":["Behind the scenes: your kitchen during rush hour","Signature dish in 15 seconds with sizzling close-ups","Meet the chef — 30-second story","Customer reaction compilation","5 dishes you must try here"],
+    "business":["3 mistakes customers make before buying your product","Day in the life of a small business owner","How your product is made, step by step","Before vs after: real results","Answering the top 3 customer questions"],
+    "motivat":["The 5am truth nobody shows you","What failing 100 times taught me","One habit that changed everything","A letter to you who's about to quit","30 days challenge: day 1"],
+    "educat":["Explain [topic] in 30 seconds like I'm 5","3 myths about [topic] debunked","The beginner's roadmap to [topic]","Common mistakes everyone makes with [topic]","One trick that makes [topic] click"],
+}
+
+@app.post("/api/assistant")
+def assistant(message:str=Form(...),u=Depends(current_user),db:Session=Depends(get_db)):
+    p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))
+    ctx=""
+    if p:
+        ctx=f"User context — brand: {p.brand_name}; audience: {p.target_audience}; interests: {p.primary_genre}; tone: {p.tone}; language: {p.language}. "
+    reply=None
+    try:
+        prov=get_provider()
+        if isinstance(prov,OpenAICompatibleContentProvider):
+            with prov.httpx.Client(timeout=60) as c:
+                r=c.post(f"{prov.base_url}/chat/completions",headers={"Content-Type":"application/json",**({"Authorization":f"Bearer {prov.api_key}"} if prov.api_key else {})},
+                         json={"model":prov.model,"messages":[{"role":"system","content":ASSISTANT_SYSTEM},{"role":"user","content":ctx+message}],"temperature":0.9})
+            if r.status_code<400:
+                reply=r.json()["choices"][0]["message"]["content"].strip()
+        elif isinstance(prov,GeminiContentProvider):
+            with prov.httpx.Client(timeout=60) as c:
+                r=c.post(f"{prov.base_url}/models/{prov.model}:generateContent",params={"key":prov.api_key},
+                         json={"systemInstruction":{"parts":[{"text":ASSISTANT_SYSTEM}]},"contents":[{"parts":[{"text":ctx+message}]}],"generationConfig":{"temperature":0.9}})
+            if r.status_code<400:
+                reply=r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except Exception:
+        reply=None
+    if not reply:
+        low=(message or "").lower()
+        pool=None
+        for k,ideas in FALLBACK_IDEAS.items():
+            if k in low: pool=ideas;break
+        if not pool:
+            genre=(p.primary_genre if p else "Education") or "Education"
+            pool=SUGGESTIONS.get(genre,SUGGESTIONS["Custom"])
+        import random as _r
+        ideas=_r.sample(pool,min(5,len(pool)))
+        reply=(f"Here are some reel ideas that fit you:\n\n"+"\n".join(f"- {i}" for i in ideas)+
+               f"\n\nType any of these into the generator and I'll turn it into a full reel. You've got this! 🚀")
+    ideas=[l.lstrip("- ").strip() for l in reply.splitlines() if l.strip().startswith("-")]
+    clean="\n".join(l for l in reply.splitlines() if not l.strip().startswith("-") and l.strip()).strip()
+    return {"reply":clean,"ideas":ideas[:5]}
+
 @app.get("/api/suggest")
 def suggest(genre:str="Education",u=Depends(current_user),db:Session=Depends(get_db)):
     genre=(genre or "Custom").strip()[:40]
@@ -169,7 +244,7 @@ def _generate_in_background(reel_id:int):
         move(r,"ASSETS_READY");move(r,"RENDERING");db.commit()
         try:
             r.video_path=render(r,p);move(r,"RENDERED");db.commit()
-            try: finalize(r)  # attach voiceover + music; silent video kept on failure
+            try: finalize(r, language=(p.language if p else None))  # voiceover + music; silent video kept on failure
             except Exception: pass
             move(r,"QUALITY_CHECKING");move(r,"AWAITING_APPROVAL")
         except Exception:

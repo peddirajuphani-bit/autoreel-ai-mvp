@@ -190,12 +190,31 @@ def render(reel, profile=None):
 
 # ============ voiceover + background music ============
 
-def make_voiceover(text, out_path):
+VOICE_BY_LANG = {
+    "hindi":"hi-IN-SwaraNeural", "telugu":"te-IN-ShrutiNeural", "tamil":"ta-IN-PallaviNeural",
+    "kannada":"kn-SapnaNeural", "malayalam":"ml-IN-SobhanaNeural", "bengali":"bn-IN-TanishaaNeural",
+    "marathi":"mr-IN-AarohiNeural", "gujarati":"gu-IN-DhwaniNeural", "punjabi":"pa-IN-NeerjaNeural",
+    "spanish":"es-ES-ElviraNeural", "french":"fr-FR-DeniseNeural", "german":"de-DE-KatjaNeural",
+    "arabic":"ar-SA-ZariyahNeural", "japanese":"ja-JP-NanamiNeural", "korean":"ko-KR-SunHiNeural",
+    "chinese":"zh-CN-XiaoxiaoNeural", "portuguese":"pt-BR-FranciscaNeural", "italian":"it-IT-ElsaNeural",
+    "russian":"ru-RU-SvetlanaNeural", "turkish":"tr-TR-EmelNeural", "indonesian":"id-ID-GadisNeural",
+    "american":"en-US-AriaNeural", "british":"en-GB-SoniaNeural",
+}
+
+def voice_for_language(language):
+    if not language: return settings.tts_voice
+    low=str(language).lower()
+    for k,v in VOICE_BY_LANG.items():
+        if k in low: return v
+    if "english" in low: return settings.tts_voice
+    return settings.tts_voice
+
+def make_voiceover(text, out_path, voice=None):
     """Generate TTS narration with edge-tts (free, no API key). Returns True on success."""
     import sys
     if not text or not str(text).strip(): return False
     try:
-        r=subprocess.run([sys.executable,"-m","edge_tts","--voice",settings.tts_voice,
+        r=subprocess.run([sys.executable,"-m","edge_tts","--voice",voice or settings.tts_voice,
                           "--text",str(text)[:4000],"--write-media",str(out_path)],
                          capture_output=True,timeout=180)
         ok=r.returncode==0 and Path(out_path).exists() and Path(out_path).stat().st_size>1000
@@ -242,7 +261,7 @@ def add_audio(video, voice, music, out, duration):
         run(base+";[va][ma]amix=inputs=2:duration=first[aout]")
     return Path(out).exists() and Path(out).stat().st_size>0
 
-def finalize(r):
+def finalize(r, language=None):
     """Attach voiceover + music to a rendered (silent) reel. Returns True if audio was added."""
     import os
     if not r.video_path: return False
@@ -252,7 +271,7 @@ def finalize(r):
     voice_tmp=None
     if settings.voiceover_enabled and text:
         voice_tmp=src.parent/f"voice-{r.id}.mp3"
-        if not make_voiceover(text,voice_tmp): voice_tmp=None
+        if not make_voiceover(text,voice_tmp,voice=voice_for_language(language)): voice_tmp=None
     music=find_music() if settings.music_enabled else None
     if not voice_tmp and not music:
         if voice_tmp: voice_tmp.unlink(missing_ok=True)

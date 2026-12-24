@@ -82,6 +82,7 @@
 
     <!-- 3. Generator hero -->
     <section class="genhero card" aria-label="Generator">
+      <p id="helloLine" class="hello-line"></p>
       <h1>What do you want to <span class="grad">create</span> today?</h1>
       <p class="sub">Reels are saved inside the <b id="genreLabel">Education</b> folder. <span id="aiTag" class="aitag" title="Active AI provider"></span></p>
       <textarea id="userPrompt" rows="3" placeholder="e.g. 5 tips for small business owners using AI tools…" aria-label="What do you want to create?"></textarea>
@@ -170,6 +171,33 @@
       <label>🚫 Topics to exclude<textarea name="topics_exclude" rows="2"></textarea></label>
     </details>
     <button>Save full profile</button>
+  </form>
+</aside>
+
+<!-- Onboarding wizard -->
+<div id="ob" class="ob-overlay" hidden role="dialog" aria-modal="true" aria-label="Welcome setup">
+  <div class="ob-card">
+    <div class="ob-top">
+      <div class="ob-bar" role="progressbar" aria-label="Setup progress"><div id="obBar"></div></div>
+      <span id="obStep" class="ob-step">Step 1 of 5</span>
+    </div>
+    <div id="obBody"></div>
+    <div class="ob-actions">
+      <button id="obBack" class="ghost" type="button" hidden>← Back</button>
+      <button id="obSkip" class="linklike" type="button">Skip — just start creating</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI assistant -->
+<button id="chatFab" class="chat-fab" aria-label="Open AI assistant" title="Ask the Reel Assistant">💬</button>
+<aside id="chat" class="chat-panel" hidden role="dialog" aria-label="AI reel assistant">
+  <div class="chat-head"><b>🤖 Reel Assistant</b><button id="chatClose" class="ghost iconbtn" aria-label="Close assistant">✕</button></div>
+  <div id="chatLog" class="chat-log" aria-live="polite"></div>
+  <div id="chatQuick" class="chat-quick"></div>
+  <form id="chatForm" class="chat-form">
+    <input id="chatInput" placeholder="e.g. I want to promote my restaurant — what reels should I create?" aria-label="Message the assistant">
+    <button type="submit">Send</button>
   </form>
 </aside>
 

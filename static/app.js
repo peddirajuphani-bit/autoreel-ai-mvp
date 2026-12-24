@@ -60,6 +60,7 @@ async function boot() {
     const u = await api('/api/me');
     $('#auth').hidden = true; $('#app').hidden = false;
     $('#who').textContent = u.name; $('#logout').hidden = false;
+    personalize(u);
     await Promise.all([loadBrand(), loadReels()]);
     renderTabs(); renderChips(); renderPreview(); updateSummary();
   } catch (e) {
@@ -410,5 +411,129 @@ function flash(msg) {
   clearTimeout(flashTimer); flashTimer = setTimeout(() => { s.textContent = ''; }, 3500);
 }
 $('#logout').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.reload(); };
+
+/* ============ personalized welcome ============ */
+async function personalize(u) {
+  const line = $('#helloLine');
+  let prefs = {};
+  try { prefs = await api('/api/prefs'); } catch (e) {}
+  line.textContent = `Welcome to AutoReel AI, ${u.name.split(' ')[0]}! 👋 Turn your ideas into engaging reels using AI — no video editing experience required.`;
+  if (!prefs.onboarded) startOnboarding();
+  return prefs;
+}
+
+/* ============ onboarding wizard ============ */
+const OB_STEPS = [
+  { key: 'interests', title: 'What type of reels do you want to create?', type: 'cards', options: [
+    ['Business and marketing', '💼', 'Business'], ['Education and tutorials', '🎓', 'Education'],
+    ['Entertainment and comedy', '😂', 'Comedy'], ['Motivation and inspiration', '🔥', 'Lifestyle'],
+    ['Lifestyle and travel', '✈️', 'Lifestyle'], ['Food and cooking', '🍳', 'Food'],
+    ['Fitness and health', '💪', 'Fitness'], ['Technology and AI', '🤖', 'Education'],
+    ['Recruitment and careers', '🧑\u200d💼', 'Business'], ['Personal branding', '⭐', 'Lifestyle'],
+    ['Other / Custom', '✨', 'Custom']] },
+  { key: 'audience', title: 'Who is your target audience?', type: 'text',
+    placeholder: 'e.g. small business owners, students, gym beginners…',
+    sugg: ['Small business owners', 'Students & beginners', 'Working professionals', 'Fitness beginners', 'Food lovers', 'Job seekers'] },
+  { key: 'objective', title: 'What is your main objective?', type: 'chips', options:
+    ['Increase followers', 'Generate leads', 'Promote products or services', 'Educate people', 'Build personal branding', 'Increase engagement', 'Entertainment'] },
+  { key: 'style', title: 'What style do you prefer?', type: 'chips', options:
+    ['Professional', 'Casual', 'Funny', 'Cinematic', 'Inspirational', 'Storytelling', 'Viral / Trending'] },
+  { key: 'language', title: 'What language should your reels use?', type: 'chips', options:
+    ['English', 'Hindi', 'Telugu', 'Tamil', 'Spanish', 'French'], extraText: 'Or type any other language…' },
+];
+const obState = { step: 0, answers: {}, genreMap: 'Education' };
+
+function startOnboarding() { obState.step = 0; obState.answers = {}; $('#ob').hidden = false; renderOb(); }
+function renderOb() {
+  const s = OB_STEPS[obState.step];
+  $('#obStep').textContent = `Step ${obState.step + 1} of ${OB_STEPS.length}`;
+  $('#obBar').style.width = `${((obState.step + 1) / OB_STEPS.length) * 100}%`;
+  $('#obBack').hidden = obState.step === 0;
+  let html = `<h2 class="ob-title">${s.title}</h2>`;
+  if (s.type === 'cards') {
+    html += `<div class="ob-cards">` + s.options.map(([label, icon, tab]) =>
+      `<button type="button" class="ob-card-btn ${obState.answers[s.key] === label ? 'on' : ''}" data-v="${esc(label)}" data-tab="${tab}"><span>${icon}</span>${esc(label)}</button>`).join('') + `</div>`;
+  } else if (s.type === 'chips') {
+    html += `<div class="ob-chips">` + s.options.map(o =>
+      `<button type="button" class="chip-btn ${obState.answers[s.key] === o ? 'on' : ''}" data-v="${esc(o)}">${esc(o)}</button>`).join('') + `</div>`;
+    if (s.extraText) html += `<input id="obExtra" class="ob-input" placeholder="${s.extraText}" value="${s.key === 'language' && obState.answers[s.key] && !s.options.includes(obState.answers[s.key]) ? esc(obState.answers[s.key]) : ''}">`;
+  } else if (s.type === 'text') {
+    html += `<input id="obText" class="ob-input" placeholder="${s.placeholder}" value="${esc(obState.answers[s.key] || '')}">`;
+    html += `<div class="ob-chips">` + s.sugg.map(o => `<button type="button" class="chip-btn" data-fill="${esc(o)}">${esc(o)}</button>`).join('') + `</div>`;
+  }
+  html += `<button id="obNext" class="big ob-next">${obState.step === OB_STEPS.length - 1 ? '🚀 Start creating' : 'Continue →'}</button>`;
+  $('#obBody').innerHTML = html;
+  $('#obBody').onclick = e => {
+    const b = e.target.closest('[data-v],[data-fill]'); if (!b) return;
+    if (b.dataset.fill) { $('#obText').value = b.dataset.fill; obState.answers[s.key] = b.dataset.fill; renderOb(); return; }
+    obState.answers[s.key] = b.dataset.v;
+    if (s.key === 'interests') obState.genreMap = b.dataset.tab;
+    renderOb();
+  };
+  $('#obNext').onclick = async () => {
+    if (s.type === 'text') obState.answers[s.key] = $('#obText').value.trim();
+    if (s.type === 'chips' && s.extraText && $('#obExtra')?.value.trim()) obState.answers[s.key] = $('#obExtra').value.trim();
+    if (obState.step < OB_STEPS.length - 1) { obState.step++; renderOb(); return; }
+    try {
+      const a = obState.answers;
+      await api('/api/prefs', { method: 'POST', body: new URLSearchParams({
+        interests: a.interests || '', audience: a.audience || '', objective: a.objective || '',
+        style: a.style || '', language: a.language || 'English' }) });
+      activeGenre = obState.genreMap; store.set('ar_active_genre', activeGenre);
+    } catch (e) { /* non-blocking */ }
+    $('#ob').hidden = true;
+    renderTabs(); onGenreChange(); renderChips();
+  };
+}
+$('#obBack').onclick = () => { if (obState.step > 0) { obState.step--; renderOb(); } };
+$('#obSkip').onclick = async () => {
+  try { await api('/api/prefs', { method: 'POST', body: new URLSearchParams({ language: 'English' }) }); } catch (e) {}
+  $('#ob').hidden = true;
+};
+
+/* ============ AI assistant chat ============ */
+const CHAT_QUICK = [
+  'Give me five viral reel ideas for my business',
+  'I want to promote my restaurant. What reels should I create?',
+  'Help me create a 30-second motivational reel',
+  'I want to create educational content for beginners',
+];
+function chatHello() {
+  if ($('#chatLog').children.length) return;
+  $('#chatQuick').innerHTML = CHAT_QUICK.map(q => `<button type="button" class="chip-btn" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+  addBubble("Hi! I'm your Reel Assistant 🤖 Tell me what you want to create — or ask for ideas — and I'll help you make it.", 'bot');
+}
+function addBubble(text, who, ideaBtn) {
+  const d = document.createElement('div');
+  d.className = `bubble ${who}`;
+  d.innerHTML = esc(text).replace(/\n/g, '<br>');
+  $('#chatLog').appendChild(d);
+  if (ideaBtn) {
+    const b = document.createElement('button');
+    b.className = 'use-idea'; b.textContent = '✨ Use this idea in the generator';
+    b.onclick = () => { $('#userPrompt').value = ideaBtn; $('#chat').hidden = true; $('#userPrompt').focus(); renderPreview(); flash('Idea added — click Generate when ready!'); };
+    d.appendChild(document.createElement('br')); d.appendChild(b);
+  }
+  $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
+}
+async function sendChat(msg) {
+  addBubble(msg, 'me');
+  const t = document.createElement('div'); t.className = 'bubble bot typing'; t.textContent = '…';
+  $('#chatLog').appendChild(t); $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
+  try {
+    const r = await api('/api/assistant', { method: 'POST', body: new URLSearchParams({ message: msg }) });
+    t.remove();
+    addBubble(r.reply, 'bot');
+    (r.ideas || []).slice(0, 5).forEach(i => addBubble(i, 'bot idea', i));
+  } catch (e) { t.remove(); addBubble('Sorry — I hit an error. Try again in a moment.', 'bot'); }
+}
+$('#chatFab').onclick = () => { $('#chat').hidden = !$('#chat').hidden; if (!$('#chat').hidden) chatHello(); };
+$('#chatClose').onclick = () => { $('#chat').hidden = true; };
+$('#chatForm').onsubmit = e => {
+  e.preventDefault();
+  const m = $('#chatInput').value.trim(); if (!m) return;
+  $('#chatInput').value = ''; sendChat(m);
+};
+$('#chatQuick').onclick = e => { const b = e.target.closest('[data-q]'); if (b) sendChat(b.dataset.q); };
 
 boot();
