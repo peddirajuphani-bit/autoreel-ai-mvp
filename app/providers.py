@@ -168,21 +168,35 @@ class GeminiContentProvider(ContentProvider):
         self.api_key, self.model, self.base_url = api_key, model, base_url
         self.httpx = httpx
 
+    def _post(self, payload):
+        """POST to Gemini with automatic retries on transient server errors (429/5xx)."""
+        import time
+        last = None
+        for attempt in range(4):
+            with self.httpx.Client(timeout=90) as c:
+                r = c.post(
+                    f"{self.base_url}/models/{self.model}:generateContent",
+                    params={"key": self.api_key}, json=payload,
+                )
+            if r.status_code in (429, 500, 502, 503, 504):
+                last = r
+                time.sleep(3 * (attempt + 1))   # 3s, 6s, 9s, 12s backoff
+                continue
+            return r
+        return last
+
     def generate(self, p, genre=None, user_prompt=None):
-        with self.httpx.Client(timeout=90) as c:
-            r = c.post(
-                f"{self.base_url}/models/{self.model}:generateContent",
-                params={"key": self.api_key},
-                json={
+        r = self._post({
                     "contents": [{"parts": [{"text": build_prompt(p, genre=genre, user_prompt=user_prompt)}]}],
                     "systemInstruction": {"parts": [{"text": "You are an expert short-form video scriptwriter. Follow the user's brief precisely and specifically. Output only valid JSON."}]},
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8},
-                },
-            )
+                })
         if r.status_code == 401 or r.status_code == 403:
             raise ValueError("Gemini rejected the API key (check GEMINI_API_KEY)")
         if r.status_code == 429:
             raise ValueError("Gemini rate limit reached; retry shortly")
+        if r.status_code in (500, 502, 503, 504):
+            raise ValueError("Gemini is temporarily overloaded (server error) — please click 🔁 to retry in a minute")
         if r.status_code >= 400:
             raise ValueError(f"Gemini API error {r.status_code}")
         try:
