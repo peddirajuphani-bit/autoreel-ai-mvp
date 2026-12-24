@@ -146,6 +146,9 @@ input::placeholder,textarea::placeholder{color:#6b7099}
 .promptd p{color:var(--muted);background:rgba(255,255,255,.04);border-radius:var(--r);padding:10px;margin:8px 0 0}
 .actions button.danger{color:#f87171;border-color:rgba(248,113,113,.35)}
 .actions button.danger:hover{background:rgba(248,113,113,.12);border-color:#f87171}
+.gen-working{color:var(--info);animation:pulse 1.6s ease-in-out infinite}
+.gen-failed{color:#f87171}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 .actions button,.actions .btn{flex:1}
 .empty{

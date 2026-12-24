@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select
 from .config import settings
-from .db import Base, engine, get_db
+from .db import Base, engine, get_db, SessionLocal
 from .models import User, BrandProfile, Reel, Scene, Publication, InstagramAccount
 from .auth import hash_password, verify_password, token_for, current_user
 import random
@@ -107,24 +107,52 @@ def ai_status():
         return {"provider": f"gemini:{settings.gemini_model}"}
     return {"provider": "mock"}
 
+def _generate_in_background(reel_id:int):
+    """Worker: runs AI generation + video render off the request path."""
+    import threading
+    db=SessionLocal()
+    try:
+        r=db.get(Reel,reel_id)
+        if r is None: return
+        p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==r.user_id))
+        try:
+            data=get_provider().generate(p,genre=r.genre,user_prompt=r.user_prompt)
+        except ValueError as e:
+            r.status="AI_FAILED";r.hook=f"AI error: {str(e)[:180]}";db.commit();return
+        except Exception:
+            r.status="AI_FAILED";r.hook="AI provider request failed";db.commit();return
+        for k in ["topic","hook","title","script","caption","hashtags","cover_text","cta","quality_score"]:
+            setattr(r,k,data[k])
+        move(r,"SCRIPT_GENERATED")
+        for i,(h,v,d) in enumerate(data["scenes"],1): db.add(Scene(reel_id=r.id,scene_number=i,headline=h,voiceover_text=v,duration=d))
+        move(r,"ASSETS_READY");move(r,"RENDERING");db.commit()
+        try:
+            r.video_path=render(r);move(r,"RENDERED");move(r,"QUALITY_CHECKING");move(r,"AWAITING_APPROVAL")
+        except Exception:
+            r.status="RENDER_FAILED"
+        db.commit()
+    except Exception:
+        try:
+            db.rollback();r=db.get(Reel,reel_id)
+            if r is not None and r.status=="GENERATING": r.status="AI_FAILED";db.commit()
+        except Exception: pass
+    finally:
+        db.close()
+
 @app.post("/api/reels/generate")
 def generate(genre:str=Form("Education"),user_prompt:str=Form(""),u=Depends(current_user),db:Session=Depends(get_db)):
     p=db.scalar(select(BrandProfile).where(BrandProfile.user_id==u.id))
     if not p: raise HTTPException(400,"Create brand profile first")
     genre=(genre or "Education").strip()[:40] or "Education"
-    try: data=get_provider().generate(p,genre=genre,user_prompt=user_prompt)
-    except ValueError as e: raise HTTPException(502,str(e))
-    except Exception: raise HTTPException(502,"AI provider request failed")
-    r=Reel(user_id=u.id,genre=genre,user_prompt=user_prompt,final_prompt=build_prompt(p,genre=genre,user_prompt=user_prompt),duration=p.preferred_duration,**{k:data[k] for k in ["topic","hook","title","script","caption","hashtags","cover_text","cta","quality_score"]})
-    db.add(r);db.flush()
-    move(r,"SCRIPT_GENERATED")
-    for i,(h,v,d) in enumerate(data["scenes"],1): db.add(Scene(reel_id=r.id,scene_number=i,headline=h,voiceover_text=v,duration=d))
-    move(r,"ASSETS_READY");move(r,"RENDERING");db.commit();db.refresh(r)
-    try:
-        r.video_path=render(r);move(r,"RENDERED");move(r,"QUALITY_CHECKING");move(r,"AWAITING_APPROVAL")
-    except Exception as e:
-        r.status="RENDER_FAILED";db.commit();raise HTTPException(500,f"Render failed: {e}")
-    db.commit();return reel_dict(r)
+    brief=(user_prompt or "").strip() or f"AI tips for {p.target_audience}"
+    r=Reel(user_id=u.id,genre=genre,user_prompt=user_prompt,final_prompt=build_prompt(p,genre=genre,user_prompt=user_prompt),duration=p.preferred_duration,
+           topic=brief[:255],hook="Generating…",title=(brief[:100] or "Your reel"),script="",caption="",hashtags="",
+           cover_text=brief[:60],cta="",quality_score=0)
+    r.status="GENERATING"
+    db.add(r);db.commit();db.refresh(r)
+    import threading
+    threading.Thread(target=_generate_in_background,args=(r.id,),daemon=True).start()
+    return reel_dict(r)
 
 def fetch_reel(db,rid,uid):
     r=db.scalar(select(Reel).options(selectinload(Reel.scenes)).where(Reel.id==rid,Reel.user_id==uid))

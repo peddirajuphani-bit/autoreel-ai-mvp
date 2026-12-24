@@ -9,6 +9,7 @@ const api = async (url, opt = {}) => {
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const badgeClass = s => ({
+  'GENERATING': 'info', 'AI_FAILED': 'err', 'RENDER_FAILED': 'err',
   AWAITING_APPROVAL: 'warn', APPROVED: 'ok', PUBLISHED: 'ok', PROCESSING: 'info',
   SCHEDULED: 'info', RENDER_FAILED: 'err', QUALITY_FAILED: 'err', PUBLISH_FAILED: 'err'
 }[s] || '');
@@ -266,8 +267,20 @@ async function doGenerate(opts) {
     await loadReels();
     $('#regenRow').hidden = false;
     $('#reels').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    pollGeneration();
   } catch (x) { alert(x.message); }
   finally { skeletonOff(); btn.disabled = false; btn.textContent = '⚡ Generate Reel'; }
+}
+let pollTimer = null;
+async function pollGeneration() {
+  if (pollTimer) return; // already polling
+  pollTimer = true;
+  for (let i = 0; i < 80; i++) { // up to ~4 minutes
+    await new Promise(r => setTimeout(r, 3000));
+    try { await loadReels(); } catch (e) { continue; }
+    if (!allReels.some(r => ['GENERATING', 'RENDERING'].includes(r.status))) break;
+  }
+  pollTimer = null;
 }
 function skeletonOn() {
   $('#reels').insertAdjacentHTML('afterbegin', `
@@ -303,10 +316,13 @@ function renderReels() {
       </div>
       <h3>${esc(r.title)}</h3>
       <small>${esc(r.topic)}</small>
-      ${r.video_url ? `<video controls preload="metadata" src="${r.video_url}"></video>` : ''}
+      ${['GENERATING','RENDERING'].includes(r.status) ? `<p class="hook gen-working">⏳ Writing your script and rendering the video… this page updates automatically.</p>`
+        : r.status === 'AI_FAILED' ? `<p class="hook gen-failed">⚠️ ${esc(r.hook)}</p>`
+        : r.status === 'RENDER_FAILED' ? `<p class="hook gen-failed">⚠️ Script ready, but video rendering failed.</p>`
+        : `${r.video_url ? `<video controls preload="metadata" src="${r.video_url}"></video>` : ''}
       <p class="hook">“${esc(r.hook)}”</p>
       <p class="caption">${esc(r.caption)}</p>
-      <div class="chips">${chipsHtml(r.hashtags)}</div>
+      <div class="chips">${chipsHtml(r.hashtags)}</div>`}
       ${r.user_prompt ? `<details class="promptd"><summary>📝 Prompt used</summary><p>${esc(r.user_prompt)}</p></details>` : ''}
       <div class="actions">
         ${r.status === 'AWAITING_APPROVAL' ? `<button onclick="approve(${r.id})">✓ Approve</button>` : ''}
