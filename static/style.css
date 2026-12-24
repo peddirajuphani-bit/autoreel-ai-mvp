@@ -240,3 +240,6 @@ small{color:var(--muted)}
 .chat-form input{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#2a3140);background:#0d1117;color:var(--text,#e8ecf3)}
 .chat-form button{padding:9px 14px;border-radius:10px;border:0;background:#7c5cff;color:#fff;font-weight:600;cursor:pointer}
 @media (max-width:768px){.chat-panel{right:8px;left:8px;width:auto;bottom:84px}}
+
+/* hidden attribute must always win over display rules (fixes overlay/chat not closing) */
+[hidden]{display:none!important}
